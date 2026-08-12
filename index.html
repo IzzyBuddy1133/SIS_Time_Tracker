@@ -1,0 +1,2456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Automated Quarterly Reports</title>
+<style>
+  :root{
+    --bg:#0f1115;
+    --card:#171a21;
+    --accent:#5eead4;
+    --accent-dim:#134e4a;
+    --text:#e6e8eb;
+    --muted:#8a919e;
+    --danger:#f87171;
+    --border:#262a33;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    padding:24px;
+    min-height:100vh;
+  }
+  .wrap{max-width:1320px;margin:0 auto;}
+  .narrow-col{max-width:640px;margin:0 auto;}
+  h1{
+    font-size:1.4rem;
+    margin:0;
+    font-weight:600;
+    letter-spacing:0.3px;
+    color:#0f1115;
+  }
+  .fun-banner{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+    padding:18px 20px;
+    margin-bottom:20px;
+    border-radius:16px;
+    background:linear-gradient(135deg, #5eead4 0%, #818cf8 50%, #f472b6 100%);
+    box-shadow:0 4px 18px rgba(0,0,0,0.35);
+  }
+  .banner-icon{
+    font-size:1.6rem;
+    display:inline-block;
+    animation:bannerBounce 2.4s ease-in-out infinite;
+  }
+  .banner-icon:nth-child(2){ animation-delay:0.3s; }
+  .banner-icon:nth-child(4){ animation-delay:0.6s; }
+  .banner-icon:nth-child(5){ animation-delay:0.9s; }
+  @keyframes bannerBounce{
+    0%, 100%{ transform:translateY(0); }
+    50%{ transform:translateY(-4px); }
+  }
+  #totalValue{ color:#5eead4; }
+  #totalCostValue{ color:#fbbf24; }
+  #totalSavingsValue{ color:#4ade80; }
+  #overallSavingsPctValue{ color:#f472b6; }
+  .card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:14px;
+    padding:22px;
+    margin-bottom:18px;
+  }
+  .task-input-row{
+    display:flex;
+    gap:10px;
+    margin-bottom:6px;
+  }
+  input[type=text]{
+    flex:1;
+    background:#0f1115;
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:10px 12px;
+    color:var(--text);
+    font-size:0.95rem;
+  }
+  input[type=text]:focus{outline:1px solid var(--accent);}
+  #taskName::placeholder{color:#facc15;font-weight:700;opacity:1;}
+  #taskName::-webkit-input-placeholder{color:#facc15;font-weight:700;opacity:1;}
+  #taskName::-moz-placeholder{color:#facc15;font-weight:700;opacity:1;}
+  #taskName:-ms-input-placeholder{color:#facc15;font-weight:700;opacity:1;}
+  select{
+    flex:1;
+    background:#0f1115;
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:10px 12px;
+    color:var(--text);
+    font-size:0.95rem;
+  }
+  select:focus{outline:1px solid var(--accent);}
+  button{
+    border:none;
+    border-radius:8px;
+    padding:10px 16px;
+    font-size:0.9rem;
+    font-weight:600;
+    cursor:pointer;
+    transition:opacity .15s ease, transform .05s ease;
+  }
+  button:active{transform:scale(0.97);}
+  .btn-primary{background:var(--accent);color:#04231f;}
+  .btn-danger{background:var(--danger);color:#2a0808;}
+  .btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted);}
+  .btn-ghost:hover{color:var(--text);border-color:var(--muted);}
+  #recoveryStopBtn{color:#fef08a;}
+  #recoveryStopBtn:hover{color:#fef08a;border-color:var(--muted);}
+  button:disabled{opacity:0.35;cursor:not-allowed;}
+
+  .clock-display{
+    font-size:2.6rem;
+    font-weight:700;
+    text-align:center;
+    letter-spacing:2px;
+    margin:14px 0;
+    font-family:'Consolas','SF Mono',monospace;
+  }
+  .active-name{
+    text-align:center;
+    color:var(--muted);
+    font-size:0.9rem;
+    margin-bottom:4px;
+    min-height:1.2em;
+  }
+  .status-dot{
+    display:inline-block;
+    width:8px;height:8px;
+    border-radius:50%;
+    margin-right:6px;
+    background:var(--muted);
+  }
+  .status-dot.running{background:var(--accent);box-shadow:0 0 8px var(--accent);animation:pulse 1.4s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.4;}}
+
+  .controls{display:flex;gap:10px;justify-content:center;margin-top:10px;}
+
+  table{width:100%;border-collapse:collapse;margin-top:6px;font-size:0.9rem;}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--border);}
+  th{color:var(--muted);font-weight:500;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.5px;}
+  td.time-col{font-family:'Consolas','SF Mono',monospace;color:var(--accent);}
+
+  /* Guarantees Date/Task/Group/Site/Rate are at least 20 characters wide,
+     by sizing the actual input/select field rather than relying on <col>
+     widths (which browsers only treat as a loose hint under table-layout:
+     auto, not a hard minimum). Combined with .table-scroll below, the
+     table simply scrolls horizontally if the card is narrower than that. */
+  #logTable td:nth-child(1) .edit-field,
+  #logTable td:nth-child(2) .edit-field,
+  #logTable td:nth-child(3) .edit-field,
+  #logTable td:nth-child(4) .edit-field,
+  #logTable td:nth-child(5) .edit-field{
+    min-width:20ch;
+  }
+  .empty{color:var(--muted);font-size:0.9rem;text-align:center;padding:14px 0;}
+
+  .total-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-top:14px;
+    padding-top:14px;
+    border-top:1px solid var(--border);
+  }
+  .total-label{color:var(--muted);font-size:0.9rem;}
+  .total-value{font-size:1.3rem;font-weight:700;color:var(--accent);font-family:'Consolas','SF Mono',monospace;}
+
+  .del-btn{
+    background:none;border:none;color:var(--muted);cursor:pointer;font-size:0.95rem;padding:2px 6px;
+  }
+  .del-btn:hover{color:var(--danger);}
+
+  .edit-field{
+    background:transparent;
+    border:1px solid transparent;
+    border-radius:6px;
+    padding:4px 6px;
+    color:var(--text);
+    font-size:0.88rem;
+    width:100%;
+    font-family:inherit;
+  }
+  .edit-field:hover{border-color:var(--border);}
+  .edit-field:focus{outline:none;border-color:var(--accent);background:#0f1115;}
+  input.edit-field.time-field{font-family:'Consolas','SF Mono',monospace;color:var(--accent);}
+  select.edit-field{cursor:pointer;}
+  td{padding:4px 4px;}
+
+  /* ---- Print styles ----
+     Screen layout stays narrow/compact for normal use. When printing
+     (Ctrl+P or File > Print), expand to use the full width of a letter
+     page in landscape so there's room for every column, hide controls
+     that don't matter on paper (inputs/buttons), and avoid rows
+     splitting across a page break. */
+  @media print{
+    @page{ size: letter landscape; margin: 0.45in; }
+    body{ background:#fff; color:#000; padding:0; }
+    .wrap{ max-width:100%; }
+    h1{ color:#000; }
+    .card{ background:#fff; border:1px solid #ccc; border-radius:0; box-shadow:none; margin-bottom:10px; }
+    /* Hide the task-entry card and action buttons - not useful on paper */
+    #entryCard{ display:none; }
+    #exportBtn, #quarterlyBtn, #clearBtn{ display:none; }
+    th:last-child, td:last-child{ display:none; } /* delete-button column */
+    table{ font-size:11pt; }
+    th, td{ padding:6px 8px; border-bottom:1px solid #ccc; color:#000; }
+    th{ color:#333; }
+    td.time-col{ color:#000; }
+    .edit-field{ color:#000; border-color:transparent !important; background:transparent !important; }
+    select.edit-field{ appearance:none; -webkit-appearance:none; }
+    #logTable td:nth-child(1) .edit-field,
+    #logTable td:nth-child(2) .edit-field,
+    #logTable td:nth-child(3) .edit-field,
+    #logTable td:nth-child(4) .edit-field,
+    #logTable td:nth-child(5) .edit-field{
+      min-width:0;
+    }
+    tr{ page-break-inside:avoid; break-inside:avoid; }
+    .total-row{ border-top:1px solid #000; }
+    .total-value{ color:#000; }
+    .empty{ color:#000; }
+    .recovery-overlay{ display:none !important; }
+  }
+
+  /* Horizontal scroll container so widening the columns below doesn't
+     force the whole page layout wider - only the table itself scrolls. */
+  .table-scroll{ overflow-x:auto; }
+  .table-scroll::-webkit-scrollbar{ height:8px; }
+  .table-scroll::-webkit-scrollbar-thumb{ background:var(--border); border-radius:4px; }
+
+  /* Column widths for the log table (on-screen). Date/Task/Group/Site/Rate
+     are set to a 20-character minimum so their content is easy to read
+     instead of getting cramped; the table scrolls horizontally if the
+     card is narrower than the full table width. */
+  #logTable{ table-layout:auto; width:auto; min-width:100%; }
+  #logTable col.col-date{width:20ch;}
+  #logTable col.col-task{width:20ch;}
+  #logTable col.col-group{width:20ch;}
+  #logTable col.col-site{width:20ch;}
+  #logTable col.col-rate{width:20ch;}
+  #logTable col.col-duration{width:14ch;}
+  #logTable col.col-cost{width:12ch;}
+  #logTable col.col-savings{width:12ch;}
+  #logTable col.col-actions{width:4ch;}
+
+  /* Printing still uses proportional (percentage) widths so the table
+     fills the full printed page rather than being capped to the fixed
+     on-screen character widths above. */
+  @media print{
+    .table-scroll{ overflow-x:visible; }
+    #logTable{ min-width:0; width:100%; }
+    #logTable col.col-date{width:9%;}
+    #logTable col.col-task{width:26%;}
+    #logTable col.col-group{width:11%;}
+    #logTable col.col-site{width:7%;}
+    #logTable col.col-rate{width:14%;}
+    #logTable col.col-duration{width:12%;}
+    #logTable col.col-cost{width:10%;}
+    #logTable col.col-savings{width:8%;}
+    #logTable col.col-actions{width:3%;}
+  }
+
+  /* ---- Crash/close recovery modal ---- */
+  .recovery-overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,0.65);
+    display:flex;align-items:center;justify-content:center;
+    z-index:1000;padding:20px;
+  }
+  .recovery-modal{
+    background:var(--card);border:1px solid var(--border);border-radius:14px;
+    padding:24px;max-width:420px;width:100%;
+  }
+  .recovery-modal h2{margin:0 0 10px;font-size:1.1rem;color:var(--text);}
+  .recovery-modal p{margin:0 0 18px;color:var(--text);font-size:0.92rem;line-height:1.5;}
+  .recovery-actions{display:flex;flex-direction:column;gap:8px;}
+  .recovery-actions button{width:100%;}
+
+  /* ---- Filter / search bar ---- */
+  .filter-bar{
+    display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+    margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--border);
+  }
+  .filter-bar input[type=text], .filter-bar input[type=date], .filter-bar select{
+    background:#0f1115;border:1px solid var(--border);border-radius:8px;
+    padding:8px 10px;color:var(--text);font-size:0.85rem;
+  }
+  .filter-bar .filter-search{flex:1;min-width:160px;}
+  .filter-bar .filter-date{width:135px;}
+  .filter-summary{color:var(--muted);font-size:0.8rem;margin-bottom:10px;}
+  .filter-summary b{color:var(--text);}
+
+  /* ---- Bulk action toolbar ---- */
+  .bulk-toolbar{
+    display:none;flex-wrap:wrap;gap:8px;align-items:center;
+    background:var(--accent-dim);border:1px solid var(--accent);border-radius:10px;
+    padding:10px 12px;margin-bottom:12px;
+  }
+  .bulk-toolbar.visible{display:flex;}
+  .bulk-toolbar .bulk-count{color:var(--accent);font-weight:600;font-size:0.85rem;margin-right:auto;}
+  .bulk-toolbar select{
+    background:#0f1115;border:1px solid var(--border);border-radius:8px;
+    padding:6px 8px;color:var(--text);font-size:0.82rem;
+  }
+  .bulk-toolbar button{font-size:0.8rem;padding:6px 10px;}
+
+  /* ---- Checkbox column ---- */
+  #logTable col.col-check{width:3ch;}
+  td.check-col, th.check-col{text-align:center;}
+  input.row-check, #selectAllCheck{width:15px;height:15px;cursor:pointer;accent-color:var(--accent);}
+
+  .dup-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:0.95rem;padding:2px 6px;}
+  .dup-btn:hover{color:var(--accent);}
+  .row-actions{display:flex;gap:2px;}
+
+  /* ---- Undo toast ---- */
+  .undo-toast{
+    position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);
+    background:#1c2029;border:1px solid var(--accent);border-radius:10px;
+    padding:10px 14px;display:flex;align-items:center;gap:12px;
+    box-shadow:0 6px 24px rgba(0,0,0,0.4);z-index:900;
+    opacity:0;pointer-events:none;transition:opacity .2s ease, transform .2s ease;
+    font-size:0.88rem;
+  }
+  .undo-toast.visible{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0);}
+  .undo-toast button{background:var(--accent);color:#04231f;font-size:0.8rem;padding:6px 12px;}
+
+  /* ---- Sync status ---- */
+  .sync-status{
+    display:flex;align-items:center;justify-content:center;gap:6px;
+    color:var(--muted);font-size:0.78rem;margin-bottom:10px;
+  }
+  .sync-status .sync-dot{width:7px;height:7px;border-radius:50%;background:var(--muted);}
+  .sync-status.synced .sync-dot{background:var(--accent);}
+  .sync-status.saving .sync-dot{background:#fbbf24;animation:pulse 1s infinite;}
+  .sync-status.error .sync-dot{background:var(--danger);}
+  @media print{ .filter-bar, .bulk-toolbar, .undo-toast, .sync-status, th.check-col, td.check-col{ display:none !important; } }
+
+  /* ---- Backend sync settings modal ---- */
+  .sync-link{
+    background:none;border:none;color:var(--accent);cursor:pointer;
+    font-size:0.78rem;text-decoration:underline;padding:0;margin-left:2px;
+  }
+  .modal-overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,0.65);
+    display:flex;align-items:center;justify-content:center;
+    z-index:1000;padding:20px;
+  }
+  .modal-box{
+    background:var(--card);border:1px solid var(--border);border-radius:14px;
+    padding:24px;max-width:460px;width:100%;max-height:85vh;overflow-y:auto;
+  }
+  .modal-box h2{margin:0 0 6px;font-size:1.1rem;color:var(--text);}
+  .modal-box p{margin:0 0 14px;color:var(--muted);font-size:0.85rem;line-height:1.5;}
+  .modal-box label{display:block;color:var(--muted);font-size:0.8rem;margin:12px 0 4px;}
+  .modal-box input[type=text], .modal-box input[type=password]{
+    width:100%;background:#0f1115;border:1px solid var(--border);border-radius:8px;
+    padding:9px 10px;color:var(--text);font-size:0.88rem;
+  }
+  .modal-code-row{display:flex;gap:8px;}
+  .modal-code-row input{flex:1;}
+  .modal-actions{display:flex;flex-direction:column;gap:8px;margin-top:20px;}
+  .modal-actions button{width:100%;}
+  .modal-status{font-size:0.82rem;margin-top:10px;min-height:1.2em;}
+  .modal-status.ok{color:var(--accent);}
+  .modal-status.err{color:var(--danger);}
+  .modal-connected-badge{
+    display:inline-block;background:var(--accent-dim);color:var(--accent);
+    border-radius:6px;padding:2px 8px;font-size:0.75rem;margin-bottom:10px;
+  }
+  .config-transfer-row{display:flex;gap:8px;margin:4px 0 14px;}
+  .config-transfer-row button{flex:1;font-size:0.8rem;padding:7px 10px;}
+  .config-transfer-box{display:none;margin-bottom:14px;}
+  .config-transfer-box textarea{
+    width:100%;background:#0f1115;border:1px solid var(--border);border-radius:8px;
+    padding:9px 10px;color:var(--text);font-size:0.78rem;font-family:'Consolas','SF Mono',monospace;
+    resize:vertical;min-height:60px;
+  }
+  .config-transfer-box .config-transfer-actions{display:flex;gap:8px;margin-top:6px;}
+  .config-transfer-box .config-transfer-actions button{flex:1;font-size:0.78rem;padding:6px 10px;}
+  .config-transfer-hint{color:var(--muted);font-size:0.75rem;margin:4px 0 0;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="narrow-col">
+    <div class="fun-banner">
+      <span class="banner-icon">🔧</span>
+      <span class="banner-icon">🧪</span>
+      <h1>⏱️ Automated Quarterly Reports</h1>
+      <span class="banner-icon">🧬</span>
+      <span class="banner-icon">📊</span>
+    </div>
+
+    <div class="sync-status" id="syncStatus"><span class="sync-dot"></span><span id="syncStatusText">Loading your log…</span><button class="sync-link" id="syncSettingsLink">⚙️ Sync settings</button></div>
+
+    <div class="card" id="entryCard">
+      <div class="task-input-row">
+        <input type="text" id="taskName" placeholder="🛠️ What are you working on?" />
+      </div>
+      <div class="task-input-row">
+        <select id="taskType">
+          <option value="Work">💼 Work</option>
+          <option value="Study">📚 Study</option>
+          <option value="Personal">🌱 Personal</option>
+          <option value="Chores">🧹 Chores</option>
+          <option value="Exercise">🏋️ Exercise</option>
+          <option value="Preclinical Sciences">🧪 Preclinical Sciences</option>
+          <option value="Cellular Engineering">🧫 Cellular Engineering</option>
+          <option value="Genome Technologies">🧬 Genome Technologies</option>
+          <option value="Single Cell Biology">🔬 Single Cell Biology</option>
+          <option value="TGS">📈 TGS</option>
+          <option value="JGM Cell Array">🧫 JGM Cell Array</option>
+          <option value="Protein Sciences">⚗️ Protein Sciences</option>
+          <option value="RDTC">🔧 RDTC</option>
+          <option value="SIS">🖥️ SIS</option>
+          <option value="Other">❓ Other</option>
+        </select>
+        <select id="siteSelect">
+          <option value="BH">🏢 BH</option>
+          <option value="GNV">🏭 GNV</option>
+          <option value="FRM">🚜 FRM</option>
+          <option value="Other">🌐 Other</option>
+        </select>
+        <select id="rateType">
+          <option value="JAX-JGM Rate">💲 JAX-JGM Rate ($45.00/hr)</option>
+          <option value="JAX-JMCRS">💲 JAX-JMCRS ($82.00/hr)</option>
+          <option value="Vendor Rate">💲 Vendor Rate ($431.50/hr)</option>
+          <option value="Other">❓ Other</option>
+        </select>
+      </div>
+      <div class="task-input-row">
+        <button class="btn-primary" id="startBtn" style="width:100%;">▶️ Start</button>
+      </div>
+      <div class="active-name" id="activeName"><span class="status-dot" id="statusDot"></span><span id="activeLabel">No task running</span></div>
+      <div class="clock-display" id="clockDisplay">00:00:00</div>
+      <div class="controls">
+        <button class="btn-ghost" id="pauseBtn" disabled>⏸️ Pause</button>
+        <button class="btn-danger" id="stopBtn" disabled>⏹️ Stop</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="filter-bar">
+      <input type="text" id="filterSearch" class="filter-search" placeholder="🔎 Search task name…">
+      <select id="filterGroup"><option value="">🏷️ All groups</option></select>
+      <select id="filterSite"><option value="">📍 All sites</option></select>
+      <input type="date" id="filterFrom" class="filter-date" title="From date">
+      <input type="date" id="filterTo" class="filter-date" title="To date">
+      <button class="btn-ghost" id="filterClearBtn" style="font-size:0.8rem;padding:6px 12px;">✖️ Clear filters</button>
+    </div>
+    <div class="filter-summary" id="filterSummary"></div>
+
+    <div class="bulk-toolbar" id="bulkToolbar">
+      <span class="bulk-count" id="bulkCount">0 selected</span>
+      <select id="bulkGroupSelect"></select>
+      <button class="btn-ghost" id="bulkApplyGroupBtn" style="font-size:0.8rem;padding:6px 10px;">Set group</button>
+      <select id="bulkSiteSelect"></select>
+      <button class="btn-ghost" id="bulkApplySiteBtn" style="font-size:0.8rem;padding:6px 10px;">Set site</button>
+      <select id="bulkRateSelect"></select>
+      <button class="btn-ghost" id="bulkApplyRateBtn" style="font-size:0.8rem;padding:6px 10px;">Set rate</button>
+      <button class="btn-ghost" id="bulkDuplicateBtn">📄 Duplicate</button>
+      <button class="btn-danger" id="bulkDeleteBtn">🗑️ Delete</button>
+      <button class="btn-ghost" id="bulkClearSelectionBtn">Clear selection</button>
+    </div>
+
+    <div class="table-scroll">
+      <table id="logTable">
+        <colgroup>
+          <col class="col-check"><col class="col-date"><col class="col-task"><col class="col-group">
+          <col class="col-site"><col class="col-rate"><col class="col-duration">
+          <col class="col-cost"><col class="col-savings"><col class="col-actions">
+        </colgroup>
+        <thead>
+          <tr><th class="check-col"><input type="checkbox" id="selectAllCheck" title="Select all visible rows"></th><th>📅 Date</th><th>📝 Task</th><th>🏷️ Group</th><th>📍 Site</th><th>💲 Rate</th><th>⏱️ Duration</th><th>💵 Cost</th><th>💰 Savings</th><th></th></tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="emptyMsg">No completed sessions yet.</div>
+
+    <div class="total-row">
+      <div class="total-label">⏱️ Total time logged</div>
+      <div class="total-value" id="totalValue">0h 0m</div>
+    </div>
+    <div class="total-row" style="margin-top:6px;padding-top:6px;border-top:none;">
+      <div class="total-label">💵 Total cost (USD)</div>
+      <div class="total-value" id="totalCostValue">$0.00</div>
+    </div>
+    <div class="total-row" style="margin-top:6px;padding-top:6px;border-top:none;">
+      <div class="total-label">💰 Total savings (USD)</div>
+      <div class="total-value" id="totalSavingsValue">$0.00</div>
+    </div>
+    <div class="total-row" style="margin-top:6px;padding-top:6px;border-top:none;">
+      <div class="total-label">📊 Overall % savings</div>
+      <div class="total-value" id="overallSavingsPctValue">0.0%</div>
+    </div>
+    <div style="text-align:right;margin-top:10px;display:flex;justify-content:flex-end;gap:8px;">
+      <button class="btn-ghost" id="exportBtn" style="font-size:0.8rem;padding:6px 12px;">📤 Export CSV now</button>
+      <button class="btn-ghost" id="quarterlyBtn" style="font-size:0.8rem;padding:6px 12px;">📊 Export Quarterly Report</button>
+      <button class="btn-ghost" id="quarterlyExcelBtn" style="font-size:0.8rem;padding:6px 12px;">📈 Export Quarterly Excel (.xlsx)</button>
+      <button class="btn-ghost" id="clearBtn" style="font-size:0.8rem;padding:6px 12px;">🗑️ Clear all</button>
+    </div>
+    <div style="text-align:center;color:var(--muted);font-size:0.78rem;margin-top:10px;">
+      Sessions are saved in this browser and persist across days.<br>
+      A CSV export triggers automatically every day at 6:00pm while this tab is open,<br>
+      and again whenever you close or navigate away from this tab.<br>
+      The Excel export needs an internet connection the first time (to load two small charting/zip libraries).
+    </div>
+  </div>
+</div>
+
+<div class="undo-toast" id="undoToast">
+  <span id="undoMessage">Deleted.</span>
+  <button id="undoBtn">↩️ Undo</button>
+</div>
+
+<div class="modal-overlay" id="backendModal" style="display:none;">
+  <div class="modal-box">
+    <h2>⚙️ Backend sync (Supabase)</h2>
+    <div id="modalConnectedBadge" style="display:none;" class="modal-connected-badge">✅ Connected</div>
+    <p>Connect a free Supabase database so your log follows you between devices, outside of this chat. Paste your project's URL and public anon key (from Settings → API in your Supabase project), then set a sync code — enter that <b>same code</b> on every device you want synced.</p>
+
+    <div class="config-transfer-row">
+      <button class="btn-ghost" id="configExportBtn">📤 Export config</button>
+      <button class="btn-ghost" id="configImportBtn">📥 Import config</button>
+    </div>
+    <div class="config-transfer-box" id="configTransferBox">
+      <textarea id="configTransferText" placeholder="Paste an exported config string here…"></textarea>
+      <p class="config-transfer-hint">This string contains your key and sync code — copy it the same way you'd copy a password, not post it publicly.</p>
+      <div class="config-transfer-actions">
+        <button class="btn-ghost" id="configCopyBtn">📋 Copy</button>
+        <button class="btn-ghost" id="configLoadBtn">⬇️ Load into fields below</button>
+      </div>
+    </div>
+
+    <label for="sbUrl">Supabase Project URL</label>
+    <input type="text" id="sbUrl" placeholder="https://xxxxxxxx.supabase.co">
+
+    <label for="sbAnonKey">Supabase anon public key</label>
+    <input type="password" id="sbAnonKey" placeholder="eyJhbGciOi...">
+
+    <label for="sbSyncCode">Sync code (treat like a password)</label>
+    <div class="modal-code-row">
+      <input type="text" id="sbSyncCode" placeholder="e.g. tt-8f2k91qz">
+      <button class="btn-ghost" id="sbGenerateCodeBtn">🎲 Generate</button>
+    </div>
+
+    <div class="modal-status" id="modalStatus"></div>
+
+    <div class="modal-actions">
+      <button class="btn-primary" id="sbConnectBtn">🔗 Save &amp; connect</button>
+      <button class="btn-danger" id="sbDisconnectBtn" style="display:none;">Disconnect (keep using local storage)</button>
+      <button class="btn-ghost" id="sbCloseModalBtn">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="recovery-overlay" id="recoveryOverlay" style="display:none;">
+  <div class="recovery-modal">
+    <h2>⚠️ Unfinished task found</h2>
+    <p id="recoveryDetails"></p>
+    <div class="recovery-actions">
+      <button class="btn-primary" id="recoveryResumeBtn">▶️ Resume this task</button>
+      <button class="btn-ghost" id="recoveryStopBtn">💾 Stop &amp; log this time now</button>
+      <button class="btn-danger" id="recoveryDiscardBtn">🗑️ Discard (don't log)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'taskTimeTracker.sessions';
+  const ACTIVE_SESSION_KEY = 'taskTimeTracker.activeSession';
+
+  // Persists a snapshot of the currently running/paused task so it can be
+  // recovered if the browser closes ungracefully (crash, force-quit, power
+  // loss) before a normal Stop or clean tab-close ever runs. Saved on every
+  // Start/Pause/Resume and on every tick while running, so at most ~1 second
+  // of time is ever at risk of not being recoverable.
+  function saveActiveSessionSnapshot(){
+    if(!isRunning) return;
+    try{
+      localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify({
+        name: currentTaskName,
+        type: currentTaskType,
+        site: currentSite,
+        rateType: currentRateType,
+        customRate: (currentRateType === "Other") ? currentCustomRate : null,
+        elapsedSeconds: elapsedSeconds,
+        isPaused: isPaused,
+        savedAt: Date.now()
+      }));
+    }catch(e){
+      // storage unavailable - fail silently, same as saveSessions()
+    }
+  }
+
+  function clearActiveSessionSnapshot(){
+    try{ localStorage.removeItem(ACTIVE_SESSION_KEY); }catch(e){}
+  }
+
+  function loadActiveSessionSnapshot(){
+    try{
+      const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    }catch(e){
+      return null;
+    }
+  }
+
+  // ---- Session storage: three tiers, tried in order ----
+  //   1. Your own Supabase backend, if configured (real cross-device sync,
+  //      works from any browser, independent of this chat)
+  //   2. window.storage, when this file is running as a Claude artifact
+  //      (syncs across devices too, but only within Claude)
+  //   3. localStorage as a last-resort, single-browser fallback
+  const BACKEND_CONFIG_KEY = 'taskTimeTracker.backendConfig';
+
+  function getBackendConfig(){
+    try{
+      const raw = localStorage.getItem(BACKEND_CONFIG_KEY);
+      return raw ? JSON.parse(raw) : null;
+    }catch(e){ return null; }
+  }
+
+  function saveBackendConfig(cfg){
+    try{ localStorage.setItem(BACKEND_CONFIG_KEY, JSON.stringify(cfg)); }catch(e){}
+  }
+
+  function clearBackendConfig(){
+    try{ localStorage.removeItem(BACKEND_CONFIG_KEY); }catch(e){}
+  }
+
+  function hasBackend(){
+    const c = getBackendConfig();
+    return !!(c && c.url && c.anonKey && c.syncCode);
+  }
+
+  function hasCloudStorage(){
+    return typeof window.storage !== 'undefined' && window.storage && typeof window.storage.get === 'function';
+  }
+
+  function setSyncStatus(state, text){
+    const el = document.getElementById('syncStatus');
+    const txt = document.getElementById('syncStatusText');
+    if(!el || !txt) return;
+    el.classList.remove('synced','saving','error');
+    if(state) el.classList.add(state);
+    txt.textContent = text;
+  }
+
+  // ---- Supabase REST calls ----
+  // Every request sends the sync code as a custom header; the table's RLS
+  // policy only returns/accepts rows whose sync_code matches that header,
+  // so a request with the wrong (or missing) code sees nothing - even
+  // though the anon key itself is meant to be public/client-side.
+  async function backendFetch(path, options){
+    const c = getBackendConfig();
+    const headers = Object.assign({
+      'apikey': c.anonKey,
+      'Authorization': 'Bearer ' + c.anonKey,
+      'Content-Type': 'application/json',
+      'x-sync-code': c.syncCode
+    }, (options && options.headers) || {});
+    const res = await fetch(c.url.replace(/\/$/, '') + '/rest/v1' + path, Object.assign({}, options, {headers}));
+    if(!res.ok){
+      let detail = '';
+      try{ detail = await res.text(); }catch(e){}
+      throw new Error('HTTP ' + res.status + (detail ? (' - ' + detail) : ''));
+    }
+    return res;
+  }
+
+  async function backendLoadSessions(){
+    const c = getBackendConfig();
+    const res = await backendFetch('/tracker_data?sync_code=eq.' + encodeURIComponent(c.syncCode) + '&select=sessions_json', {method: 'GET'});
+    const rows = await res.json();
+    if(!rows || rows.length === 0) return [];
+    try{ return JSON.parse(rows[0].sessions_json) || []; }catch(e){ return []; }
+  }
+
+  async function backendSaveSessions(){
+    const c = getBackendConfig();
+    await backendFetch('/tracker_data', {
+      method: 'POST',
+      headers: {'Prefer': 'resolution=merge-duplicates'},
+      body: JSON.stringify({
+        sync_code: c.syncCode,
+        sessions_json: JSON.stringify(sessions),
+        updated_at: new Date().toISOString()
+      })
+    });
+  }
+
+  async function loadSessionsAsync(){
+    if(hasBackend()){
+      try{
+        const data = await backendLoadSessions();
+        setSyncStatus('synced', 'Synced via your backend');
+        try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }catch(e){} // offline cache
+        return data;
+      }catch(e){
+        setSyncStatus('error', 'Backend sync failed - showing last cached copy');
+        try{
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : [];
+        }catch(e2){ return []; }
+      }
+    }
+    if(hasCloudStorage()){
+      try{
+        const result = await window.storage.get(STORAGE_KEY, false);
+        setSyncStatus('synced', 'Synced across devices (within this chat)');
+        return result && result.value ? JSON.parse(result.value) : [];
+      }catch(e){
+        // A missing key on first run throws in this API - that's expected,
+        // not a real error, so still report as synced.
+        setSyncStatus('synced', 'Synced across devices (within this chat)');
+        return [];
+      }
+    }
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      setSyncStatus(null, 'Saved in this browser only');
+      return raw ? JSON.parse(raw) : [];
+    }catch(e){
+      setSyncStatus('error', 'Storage unavailable');
+      return [];
+    }
+  }
+
+  async function saveSessions(){
+    if(hasBackend()){
+      setSyncStatus('saving', 'Saving to backend…');
+      try{
+        await backendSaveSessions();
+        setSyncStatus('synced', 'Synced via your backend');
+      }catch(e){
+        setSyncStatus('error', 'Backend sync failed - will retry on next change');
+      }
+      try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); }catch(e){} // offline cache
+      return;
+    }
+    if(hasCloudStorage()){
+      setSyncStatus('saving', 'Saving…');
+      try{
+        await window.storage.set(STORAGE_KEY, JSON.stringify(sessions), false);
+        setSyncStatus('synced', 'Synced across devices (within this chat)');
+      }catch(e){
+        setSyncStatus('error', 'Sync failed - will retry on next change');
+      }
+      return;
+    }
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+      setSyncStatus(null, 'Saved in this browser only');
+    }catch(e){
+      setSyncStatus('error', 'Storage unavailable');
+    }
+  }
+
+  let sessions = []; // {name, type, site, rateType, seconds, date} - populated by init() at the bottom
+  let elapsedSeconds = 0;
+  let timerInterval = null;
+  let isPaused = false;
+  let currentTaskName = "";
+  let currentTaskType = "";
+  let currentSite = "";
+  let currentRateType = "";
+  let currentCustomRate = null; // used when currentRateType === "Other"
+  let pendingCustomRate = null; // custom rate entered while "Other" is selected, before Start is clicked
+  let isRunning = false;
+
+  const RATE_TYPES = {
+    "JAX-JGM Rate": 45.00,
+    "JAX-JMCRS": 82.00,
+    "Vendor Rate": 431.50
+  };
+
+  const SITES = ["BH","GNV","FRM","Other"];
+
+  // Used for building rate dropdowns (includes "Other", which has no assigned
+  // rate/cost). RATE_TYPES itself stays limited to entries with real $/hr values.
+  const RATE_TYPE_OPTIONS = Object.keys(RATE_TYPES).concat(["Other"]);
+
+  function formatCurrency(n){
+    return '$' + n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  }
+
+  // Returns the $/hr rate to use for a session. For "Other", this is the
+  // custom rate the user typed in (stored on the session); for known rate
+  // types, it's the fixed value from RATE_TYPES.
+  function getEffectiveRate(session){
+    if(session.rateType === "Other"){
+      return (typeof session.customRate === 'number' && !isNaN(session.customRate))
+        ? session.customRate
+        : undefined;
+    }
+    return RATE_TYPES[session.rateType];
+  }
+
+  // Prompts the user to type a $/hr rate. Keeps asking until they enter a
+  // valid non-negative number, or returns null if they cancel.
+  function promptForCustomRate(defaultValue){
+    let defaultText = (typeof defaultValue === 'number' && !isNaN(defaultValue)) ? String(defaultValue) : '';
+    while(true){
+      const input = window.prompt('Enter the custom rate for "Other" ($/hr):', defaultText);
+      if(input === null) return null; // user cancelled
+      const cleaned = input.trim().replace(/^\$/, '');
+      const num = parseFloat(cleaned);
+      if(cleaned !== '' && !isNaN(num) && num >= 0){
+        return num;
+      }
+      defaultText = input;
+      alert('Please enter a valid, non-negative number (e.g. 55 or 55.50).');
+    }
+  }
+
+  function calcCost(session){
+    const rate = getEffectiveRate(session);
+    if(rate === undefined) return 0;
+    return (session.seconds / 3600) * rate;
+  }
+
+  const VENDOR_RATE = 431.50;
+
+  // % saved vs. the Vendor Rate: (431.50 - RATE) / 431.50
+  function calcSavingsPct(session){
+    const rate = getEffectiveRate(session);
+    if(rate === undefined) return null;
+    return (VENDOR_RATE - rate) / VENDOR_RATE;
+  }
+
+  // $ saved vs. the Vendor Rate for the session's duration: hours * (431.50 - RATE)
+  function calcSavingsUSD(session){
+    const rate = getEffectiveRate(session);
+    if(rate === undefined) return 0;
+    const hours = session.seconds / 3600;
+    return hours * (VENDOR_RATE - rate);
+  }
+
+  function formatPercent(p){
+    if(p === null || p === undefined || isNaN(p)) return '';
+    return (p * 100).toFixed(1) + '%';
+  }
+
+  const taskNameInput = document.getElementById('taskName');
+  const taskTypeSelect = document.getElementById('taskType');
+  const siteSelect = document.getElementById('siteSelect');
+  const rateTypeSelect = document.getElementById('rateType');
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const clockDisplay = document.getElementById('clockDisplay');
+  const activeLabel = document.getElementById('activeLabel');
+  const statusDot = document.getElementById('statusDot');
+  const logBody = document.getElementById('logBody');
+  const emptyMsg = document.getElementById('emptyMsg');
+  const totalValue = document.getElementById('totalValue');
+  const totalCostValue = document.getElementById('totalCostValue');
+  const totalSavingsValue = document.getElementById('totalSavingsValue');
+  const overallSavingsPctValue = document.getElementById('overallSavingsPctValue');
+  const recoveryOverlay = document.getElementById('recoveryOverlay');
+  const recoveryDetails = document.getElementById('recoveryDetails');
+  const recoveryResumeBtn = document.getElementById('recoveryResumeBtn');
+  const recoveryStopBtn = document.getElementById('recoveryStopBtn');
+  const recoveryDiscardBtn = document.getElementById('recoveryDiscardBtn');
+
+  function formatHMS(totalSec){
+    const h = Math.floor(totalSec/3600);
+    const m = Math.floor((totalSec%3600)/60);
+    const s = totalSec%60;
+    return [h,m,s].map(v=>String(v).padStart(2,'0')).join(':');
+  }
+
+  function formatHoursMinutes(totalSec){
+    const totalMin = Math.round(totalSec/60);
+    const h = Math.floor(totalMin/60);
+    const m = totalMin%60;
+    return h + "h " + m + "m";
+  }
+
+  function formatDate(d){
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return months[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
+  }
+
+  function tick(){
+    elapsedSeconds++;
+    clockDisplay.textContent = formatHMS(elapsedSeconds);
+    saveActiveSessionSnapshot();
+  }
+
+  // If the user picks "Other" in the Start-form rate dropdown, ask right away
+  // for the $/hr rate to use. If they cancel, fall back to the previous
+  // selection so Start never gets left in a broken state.
+  let previousRateTypeValue = rateTypeSelect.value;
+  rateTypeSelect.addEventListener('change', () => {
+    if(rateTypeSelect.value === "Other"){
+      const entered = promptForCustomRate(pendingCustomRate);
+      if(entered === null){
+        rateTypeSelect.value = previousRateTypeValue;
+        return;
+      }
+      pendingCustomRate = entered;
+    } else {
+      pendingCustomRate = null;
+    }
+    previousRateTypeValue = rateTypeSelect.value;
+  });
+
+  function startTimer(){
+    const name = taskNameInput.value.trim() || "Untitled task";
+    currentRateType = rateTypeSelect.value;
+
+    // Safety net: if "Other" is selected but no valid custom rate was
+    // captured (e.g. programmatic change), ask for it now before starting.
+    if(currentRateType === "Other" && (pendingCustomRate === null || pendingCustomRate === undefined)){
+      const entered = promptForCustomRate();
+      if(entered === null){
+        alert('A custom rate is required for "Other". Please enter a rate, or choose a different Rate option.');
+        return;
+      }
+      pendingCustomRate = entered;
+    }
+    currentCustomRate = (currentRateType === "Other") ? pendingCustomRate : null;
+
+    currentTaskName = name;
+    currentTaskType = taskTypeSelect.value;
+    currentSite = siteSelect.value;
+    elapsedSeconds = 0;
+    isPaused = false;
+    isRunning = true;
+    clockDisplay.textContent = "00:00:00";
+    const rateLabel = (currentRateType === "Other")
+      ? ("Other ($" + currentCustomRate.toFixed(2) + "/hr)")
+      : currentRateType;
+    activeLabel.textContent = name + " (" + taskTypeLabel(currentTaskType) + " — " + siteLabel(currentSite) + " — " + rateLabel + ")";
+    statusDot.classList.add('running');
+    taskNameInput.disabled = true;
+    taskTypeSelect.disabled = true;
+    siteSelect.disabled = true;
+    rateTypeSelect.disabled = true;
+    startBtn.disabled = true;
+    pauseBtn.disabled = false;
+    pauseBtn.textContent = "⏸️ Pause";
+    stopBtn.disabled = false;
+    timerInterval = setInterval(tick, 1000);
+    saveActiveSessionSnapshot();
+  }
+
+  function togglePause(){
+    if(!isRunning) return;
+    if(isPaused){
+      timerInterval = setInterval(tick, 1000);
+      pauseBtn.textContent = "⏸️ Pause";
+      statusDot.classList.add('running');
+    } else {
+      clearInterval(timerInterval);
+      pauseBtn.textContent = "▶️ Resume";
+      statusDot.classList.remove('running');
+    }
+    isPaused = !isPaused;
+    saveActiveSessionSnapshot();
+  }
+
+  function stopTimer(){
+    clearInterval(timerInterval);
+    if(elapsedSeconds > 0){
+      const newSession = {
+        name: currentTaskName,
+        type: currentTaskType,
+        site: currentSite,
+        rateType: currentRateType,
+        date: formatDate(new Date()),
+        seconds: elapsedSeconds
+      };
+      if(currentRateType === "Other"){
+        newSession.customRate = currentCustomRate;
+      }
+      sessions.push(newSession);
+      saveSessions();
+      renderLog();
+    }
+    clearActiveSessionSnapshot();
+    isRunning = false;
+    isPaused = false;
+    currentTaskName = "";
+    currentTaskType = "";
+    currentSite = "";
+    currentRateType = "";
+    currentCustomRate = null;
+    pendingCustomRate = null;
+    activeLabel.textContent = "No task running";
+    statusDot.classList.remove('running');
+    clockDisplay.textContent = "00:00:00";
+    taskNameInput.disabled = false;
+    taskTypeSelect.disabled = false;
+    siteSelect.disabled = false;
+    rateTypeSelect.disabled = false;
+    taskNameInput.value = "";
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+    pauseBtn.textContent = "⏸️ Pause";
+    stopBtn.disabled = true;
+  }
+
+  // ---- Crash/close recovery ----
+  // If a task was running or paused when the browser last closed without
+  // a clean shutdown (crash, force-quit, power loss, OS killing the tab),
+  // the last heartbeat snapshot is still in localStorage. On the next
+  // load, offer to resume it, log the time as-is, or discard it.
+  let recoveredSnapshot = null;
+
+  function checkForRecoverableSession(){
+    const snap = loadActiveSessionSnapshot();
+    if(!snap || typeof snap.elapsedSeconds !== 'number' || isNaN(snap.elapsedSeconds) || snap.elapsedSeconds <= 0){
+      if(snap) clearActiveSessionSnapshot();
+      return;
+    }
+    recoveredSnapshot = snap;
+    const rateLabel = (snap.rateType === "Other" && typeof snap.customRate === 'number')
+      ? ("Other ($" + snap.customRate.toFixed(2) + "/hr)")
+      : (snap.rateType || "—");
+    const stateWord = snap.isPaused ? "paused" : "running";
+    recoveryDetails.textContent =
+      '"' + (snap.name || "Untitled task") + '" (' + (snap.type ? taskTypeLabel(snap.type) : "—") + " — " + (snap.site ? siteLabel(snap.site) : "—") + " — " + rateLabel + ") was " +
+      stateWord + " with " + formatHMS(snap.elapsedSeconds) + " on the clock when this tab last closed unexpectedly. What would you like to do?";
+    recoveryOverlay.style.display = 'flex';
+  }
+
+  function resumeRecoveredSession(snap){
+    currentTaskName = snap.name || "Untitled task";
+    currentTaskType = snap.type || taskTypeSelect.options[0].value;
+    currentSite = snap.site || siteSelect.options[0].value;
+    currentRateType = snap.rateType || rateTypeSelect.options[0].value;
+    currentCustomRate = (currentRateType === "Other") ? snap.customRate : null;
+    pendingCustomRate = currentCustomRate;
+    elapsedSeconds = snap.elapsedSeconds;
+    isPaused = !!snap.isPaused;
+    isRunning = true;
+
+    taskNameInput.value = currentTaskName;
+    taskTypeSelect.value = currentTaskType;
+    siteSelect.value = currentSite;
+    rateTypeSelect.value = currentRateType;
+    previousRateTypeValue = currentRateType;
+
+    clockDisplay.textContent = formatHMS(elapsedSeconds);
+    const rateLabel = (currentRateType === "Other")
+      ? ("Other ($" + (typeof currentCustomRate === 'number' ? currentCustomRate.toFixed(2) : '0.00') + "/hr)")
+      : currentRateType;
+    activeLabel.textContent = currentTaskName + " (" + taskTypeLabel(currentTaskType) + " — " + siteLabel(currentSite) + " — " + rateLabel + ")";
+
+    taskNameInput.disabled = true;
+    taskTypeSelect.disabled = true;
+    siteSelect.disabled = true;
+    rateTypeSelect.disabled = true;
+    startBtn.disabled = true;
+    pauseBtn.disabled = false;
+    stopBtn.disabled = false;
+
+    if(isPaused){
+      pauseBtn.textContent = "▶️ Resume";
+      statusDot.classList.remove('running');
+    } else {
+      pauseBtn.textContent = "⏸️ Pause";
+      statusDot.classList.add('running');
+      timerInterval = setInterval(tick, 1000);
+    }
+    saveActiveSessionSnapshot();
+  }
+
+  function logRecoveredSessionAndStop(snap){
+    const newSession = {
+      name: snap.name || "Untitled task",
+      type: snap.type || "",
+      site: snap.site || "",
+      rateType: snap.rateType || "",
+      date: formatDate(new Date()),
+      seconds: snap.elapsedSeconds
+    };
+    if(snap.rateType === "Other"){
+      newSession.customRate = snap.customRate;
+    }
+    sessions.push(newSession);
+    saveSessions();
+    renderLog();
+    clearActiveSessionSnapshot();
+  }
+
+  recoveryResumeBtn.addEventListener('click', () => {
+    if(!recoveredSnapshot) return;
+    resumeRecoveredSession(recoveredSnapshot);
+    recoveryOverlay.style.display = 'none';
+    recoveredSnapshot = null;
+  });
+
+  recoveryStopBtn.addEventListener('click', () => {
+    if(!recoveredSnapshot) return;
+    logRecoveredSessionAndStop(recoveredSnapshot);
+    recoveryOverlay.style.display = 'none';
+    recoveredSnapshot = null;
+  });
+
+  recoveryDiscardBtn.addEventListener('click', () => {
+    clearActiveSessionSnapshot();
+    recoveryOverlay.style.display = 'none';
+    recoveredSnapshot = null;
+  });
+
+  // ---- Undo (single-level) ----
+  // Snapshots the whole sessions array before any destructive/bulk change
+  // so it can be restored with one click. Only the most recent action can
+  // be undone - taking another action overwrites the snapshot.
+  let undoSnapshot = null;
+  let undoTimeout = null;
+
+  function snapshotForUndo(){
+    undoSnapshot = JSON.stringify(sessions);
+  }
+
+  function showUndoToast(message){
+    const toast = document.getElementById('undoToast');
+    document.getElementById('undoMessage').textContent = message;
+    toast.classList.add('visible');
+    clearTimeout(undoTimeout);
+    undoTimeout = setTimeout(() => toast.classList.remove('visible'), 8000);
+  }
+
+  function performUndo(){
+    if(undoSnapshot === null) return;
+    sessions = JSON.parse(undoSnapshot);
+    undoSnapshot = null;
+    selectedIndices.clear();
+    saveSessions();
+    renderLog();
+    document.getElementById('undoToast').classList.remove('visible');
+  }
+
+  function deleteSession(index){
+    snapshotForUndo();
+    const removed = sessions[index];
+    sessions.splice(index,1);
+    selectedIndices.delete(index);
+    saveSessions();
+    renderLog();
+    showUndoToast('Deleted "' + (removed && removed.name ? removed.name : 'session') + '".');
+  }
+
+  function duplicateSession(index){
+    snapshotForUndo();
+    const copy = JSON.parse(JSON.stringify(sessions[index]));
+    sessions.splice(index + 1, 0, copy);
+    saveSessions();
+    renderLog();
+    showUndoToast('Duplicated "' + (copy.name || 'session') + '".');
+  }
+
+  function clearAllSessions(){
+    if(sessions.length === 0) return;
+    if(confirm("Clear all logged sessions? You can undo this right after.")){
+      snapshotForUndo();
+      sessions = [];
+      selectedIndices.clear();
+      saveSessions();
+      renderLog();
+      showUndoToast('Cleared all sessions.');
+    }
+  }
+
+  // ---- Bulk actions on selected rows ----
+  let selectedIndices = new Set();
+
+  function updateBulkToolbar(){
+    const bar = document.getElementById('bulkToolbar');
+    const count = document.getElementById('bulkCount');
+    if(selectedIndices.size > 0){
+      bar.classList.add('visible');
+      count.textContent = selectedIndices.size + ' selected';
+    } else {
+      bar.classList.remove('visible');
+    }
+  }
+
+  function updateSelectAllState(visibleIndices){
+    const selectAll = document.getElementById('selectAllCheck');
+    if(!selectAll) return;
+    if(visibleIndices.length === 0){
+      selectAll.checked = false;
+      selectAll.indeterminate = false;
+      return;
+    }
+    const selectedVisible = visibleIndices.filter(i => selectedIndices.has(i)).length;
+    selectAll.checked = selectedVisible === visibleIndices.length;
+    selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleIndices.length;
+  }
+
+  function bulkDelete(){
+    if(selectedIndices.size === 0) return;
+    if(!confirm('Delete ' + selectedIndices.size + ' selected session(s)? You can undo this right after.')) return;
+    snapshotForUndo();
+    const toDelete = Array.from(selectedIndices).sort((a,b)=>b-a);
+    toDelete.forEach(i => sessions.splice(i,1));
+    const count = toDelete.length;
+    selectedIndices.clear();
+    saveSessions();
+    renderLog();
+    showUndoToast('Deleted ' + count + ' session(s).');
+  }
+
+  function bulkDuplicate(){
+    if(selectedIndices.size === 0) return;
+    snapshotForUndo();
+    const toDup = Array.from(selectedIndices).sort((a,b)=>a-b);
+    let offset = 0;
+    toDup.forEach(i => {
+      const copy = JSON.parse(JSON.stringify(sessions[i + offset]));
+      sessions.splice(i + offset + 1, 0, copy);
+      offset += 1;
+    });
+    const count = toDup.length;
+    selectedIndices.clear();
+    saveSessions();
+    renderLog();
+    showUndoToast('Duplicated ' + count + ' session(s).');
+  }
+
+  function bulkSetGroup(newGroup){
+    if(selectedIndices.size === 0) return;
+    snapshotForUndo();
+    selectedIndices.forEach(i => { if(sessions[i]) sessions[i].type = newGroup; });
+    const count = selectedIndices.size;
+    selectedIndices.clear();
+    saveSessions();
+    renderLog();
+    showUndoToast('Set group for ' + count + ' session(s).');
+  }
+
+  function bulkSetSite(newSite){
+    if(selectedIndices.size === 0) return;
+    snapshotForUndo();
+    selectedIndices.forEach(i => { if(sessions[i]) sessions[i].site = newSite; });
+    const count = selectedIndices.size;
+    selectedIndices.clear();
+    saveSessions();
+    renderLog();
+    showUndoToast('Set site for ' + count + ' session(s).');
+  }
+
+  function bulkSetRate(newRateType){
+    if(selectedIndices.size === 0) return;
+    let customRate = null;
+    if(newRateType === "Other"){
+      const entered = promptForCustomRate();
+      if(entered === null) return; // cancelled - no changes made
+      customRate = entered;
+    }
+    snapshotForUndo();
+    selectedIndices.forEach(i => {
+      const s = sessions[i];
+      if(!s) return;
+      s.rateType = newRateType;
+      if(newRateType === "Other") s.customRate = customRate;
+      else delete s.customRate;
+    });
+    const count = selectedIndices.size;
+    selectedIndices.clear();
+    saveSessions();
+    renderLog();
+    showUndoToast('Set rate for ' + count + ' session(s).');
+  }
+
+  // ---- Filtering / search ----
+  function populateFilterDropdowns(){
+    const groupSel = document.getElementById('filterGroup');
+    TASK_TYPES.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t; opt.textContent = taskTypeLabel(t);
+      groupSel.appendChild(opt);
+    });
+    const siteSel = document.getElementById('filterSite');
+    SITES.forEach(site => {
+      const opt = document.createElement('option');
+      opt.value = site; opt.textContent = siteLabel(site);
+      siteSel.appendChild(opt);
+    });
+  }
+
+  function populateBulkDropdowns(){
+    const groupSel = document.getElementById('bulkGroupSelect');
+    TASK_TYPES.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t; opt.textContent = taskTypeLabel(t);
+      groupSel.appendChild(opt);
+    });
+    const siteSel = document.getElementById('bulkSiteSelect');
+    SITES.forEach(site => {
+      const opt = document.createElement('option');
+      opt.value = site; opt.textContent = siteLabel(site);
+      siteSel.appendChild(opt);
+    });
+    const rateSel = document.getElementById('bulkRateSelect');
+    RATE_TYPE_OPTIONS.forEach(rt => {
+      const opt = document.createElement('option');
+      opt.value = rt; opt.textContent = rt;
+      rateSel.appendChild(opt);
+    });
+  }
+
+  function getActiveFilters(){
+    return {
+      search: document.getElementById('filterSearch').value.trim().toLowerCase(),
+      group: document.getElementById('filterGroup').value,
+      site: document.getElementById('filterSite').value,
+      from: document.getElementById('filterFrom').value,
+      to: document.getElementById('filterTo').value
+    };
+  }
+
+  function isAnyFilterActive(){
+    const f = getActiveFilters();
+    return !!(f.search || f.group || f.site || f.from || f.to);
+  }
+
+  function sessionMatchesFilters(s, f){
+    if(f.search && !(s.name || '').toLowerCase().includes(f.search)) return false;
+    if(f.group && s.type !== f.group) return false;
+    if(f.site && s.site !== f.site) return false;
+    if(f.from || f.to){
+      const d = new Date(s.date);
+      if(isNaN(d.getTime())) return false; // unparseable date can't be range-checked
+      if(f.from && d < new Date(f.from + 'T00:00:00')) return false;
+      if(f.to && d > new Date(f.to + 'T23:59:59')) return false;
+    }
+    return true;
+  }
+
+  function getFilteredIndices(){
+    if(!isAnyFilterActive()) return sessions.map((_, i) => i);
+    const f = getActiveFilters();
+    const out = [];
+    sessions.forEach((s, i) => { if(sessionMatchesFilters(s, f)) out.push(i); });
+    return out;
+  }
+
+  const TASK_TYPES = ["Work","Study","Personal","Chores","Exercise","Preclinical Sciences","Cellular Engineering","Genome Technologies","Single Cell Biology","TGS","JGM Cell Array","Protein Sciences","RDTC","SIS","Other"];
+
+  // Fun icons for each task type - purely decorative, never touches the
+  // underlying value used in data/exports (only the visible label text).
+  const TASK_TYPE_ICONS = {
+    "Work": "💼",
+    "Study": "📚",
+    "Personal": "🌱",
+    "Chores": "🧹",
+    "Exercise": "🏋️",
+    "Preclinical Sciences": "🧪",
+    "Cellular Engineering": "🧫",
+    "Genome Technologies": "🧬",
+    "Single Cell Biology": "🔬",
+    "TGS": "📈",
+    "JGM Cell Array": "🧫",
+    "Protein Sciences": "⚗️",
+    "RDTC": "🔧",
+    "SIS": "🖥️",
+    "Other": "❓"
+  };
+  const SITE_ICONS = { "BH": "🏢", "GNV": "🏭", "FRM": "🚜", "Other": "🌐" };
+
+  function taskTypeLabel(type){
+    return (TASK_TYPE_ICONS[type] || "🔹") + " " + type;
+  }
+  function siteLabel(site){
+    return (SITE_ICONS[site] || "📍") + " " + site;
+  }
+
+  function parseHMSToSeconds(str){
+    const parts = str.split(':').map(p => parseInt(p,10));
+    if(parts.some(isNaN)) return null;
+    let h=0,m=0,s=0;
+    if(parts.length === 3){ [h,m,s] = parts; }
+    else if(parts.length === 2){ [m,s] = parts; }
+    else if(parts.length === 1){ [s] = parts; }
+    else { return null; }
+    if(h<0||m<0||s<0||m>59||s>59) return null;
+    return h*3600 + m*60 + s;
+  }
+
+  // Handles edits to a logged session's Rate dropdown. Switching to "Other"
+  // prompts for a $/hr rate; switching away clears any stored custom rate.
+  function updateSessionRateType(index, newRateType){
+    const s = sessions[index];
+    if(!s) return;
+    if(newRateType === "Other"){
+      const entered = promptForCustomRate(s.customRate);
+      if(entered === null){
+        renderLog(); // cancelled - revert dropdown to its previous value
+        return;
+      }
+      s.rateType = "Other";
+      s.customRate = entered;
+    } else {
+      s.rateType = newRateType;
+      delete s.customRate;
+    }
+    saveSessions();
+    renderLog();
+  }
+
+  function updateSessionField(index, field, value){
+    const s = sessions[index];
+    if(!s) return;
+    if(field === 'seconds'){
+      const parsed = parseHMSToSeconds(value.trim());
+      if(parsed === null){
+        renderLog(); // revert invalid edit
+        return;
+      }
+      s.seconds = parsed;
+    } else {
+      s[field] = value;
+    }
+    saveSessions();
+    renderLog();
+  }
+
+  function renderLog(){
+    logBody.innerHTML = "";
+    const visibleIndices = getFilteredIndices();
+    const filterActive = isAnyFilterActive();
+
+    const summary = document.getElementById('filterSummary');
+    if(sessions.length === 0){
+      summary.textContent = '';
+    } else if(filterActive){
+      summary.innerHTML = 'Showing <b>' + visibleIndices.length + '</b> of <b>' + sessions.length + '</b> sessions';
+    } else {
+      summary.textContent = '';
+    }
+
+    if(sessions.length === 0){
+      emptyMsg.textContent = 'No completed sessions yet.';
+      emptyMsg.style.display = "block";
+    } else if(visibleIndices.length === 0){
+      emptyMsg.textContent = 'No sessions match the current filters.';
+      emptyMsg.style.display = "block";
+    } else {
+      emptyMsg.style.display = "none";
+      visibleIndices.forEach(i => {
+        const s = sessions[i];
+        const tr = document.createElement('tr');
+
+        const checkTd = document.createElement('td');
+        checkTd.className = 'check-col';
+        const checkInput = document.createElement('input');
+        checkInput.type = 'checkbox';
+        checkInput.className = 'row-check';
+        checkInput.checked = selectedIndices.has(i);
+        checkInput.addEventListener('change', () => {
+          if(checkInput.checked) selectedIndices.add(i); else selectedIndices.delete(i);
+          updateBulkToolbar();
+          updateSelectAllState(visibleIndices);
+        });
+        checkTd.appendChild(checkInput);
+        tr.appendChild(checkTd);
+
+        const dateTd = document.createElement('td');
+        const dateInput = document.createElement('input');
+        dateInput.type = 'text';
+        dateInput.className = 'edit-field';
+        dateInput.value = s.date || '';
+        dateInput.addEventListener('change', () => updateSessionField(i, 'date', dateInput.value));
+        dateTd.appendChild(dateInput);
+
+        const nameTd = document.createElement('td');
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.className = 'edit-field';
+        nameInput.value = s.name || '';
+        nameInput.addEventListener('change', () => updateSessionField(i, 'name', nameInput.value));
+        nameTd.appendChild(nameInput);
+
+        const typeTd = document.createElement('td');
+        const typeSelect = document.createElement('select');
+        typeSelect.className = 'edit-field';
+        TASK_TYPES.forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t;
+          opt.textContent = taskTypeLabel(t);
+          if(t === s.type) opt.selected = true;
+          typeSelect.appendChild(opt);
+        });
+        typeSelect.addEventListener('change', () => updateSessionField(i, 'type', typeSelect.value));
+        typeTd.appendChild(typeSelect);
+
+        const siteTd = document.createElement('td');
+        const siteSelectEdit = document.createElement('select');
+        siteSelectEdit.className = 'edit-field';
+        SITES.forEach(site => {
+          const opt = document.createElement('option');
+          opt.value = site;
+          opt.textContent = siteLabel(site);
+          if(site === s.site) opt.selected = true;
+          siteSelectEdit.appendChild(opt);
+        });
+        siteSelectEdit.addEventListener('change', () => updateSessionField(i, 'site', siteSelectEdit.value));
+        siteTd.appendChild(siteSelectEdit);
+
+        const rateTd = document.createElement('td');
+        const rateSelect = document.createElement('select');
+        rateSelect.className = 'edit-field';
+        RATE_TYPE_OPTIONS.forEach(rt => {
+          const opt = document.createElement('option');
+          opt.value = rt;
+          opt.textContent = (rt === "Other" && rt === s.rateType && typeof s.customRate === 'number')
+            ? ('Other ($' + s.customRate.toFixed(2) + '/hr)')
+            : rt;
+          if(rt === s.rateType) opt.selected = true;
+          rateSelect.appendChild(opt);
+        });
+        rateSelect.title = "Click to change; selecting \"Other\" will ask for a $/hr rate.";
+        rateSelect.addEventListener('change', () => updateSessionRateType(i, rateSelect.value));
+        rateTd.appendChild(rateSelect);
+
+        const durTd = document.createElement('td');
+        const durInput = document.createElement('input');
+        durInput.type = 'text';
+        durInput.className = 'edit-field time-field';
+        durInput.value = formatHMS(s.seconds);
+        durInput.addEventListener('change', () => updateSessionField(i, 'seconds', durInput.value));
+        durTd.appendChild(durInput);
+
+        const costTd = document.createElement('td');
+        costTd.className = 'time-col';
+        costTd.textContent = formatCurrency(calcCost(s));
+
+        const savingsTd = document.createElement('td');
+        savingsTd.className = 'time-col';
+        savingsTd.textContent = formatPercent(calcSavingsPct(s));
+
+        const delTd = document.createElement('td');
+        const rowActions = document.createElement('div');
+        rowActions.className = 'row-actions';
+        const dupBtn = document.createElement('button');
+        dupBtn.className = 'dup-btn';
+        dupBtn.textContent = '📄';
+        dupBtn.title = 'Duplicate this session';
+        dupBtn.addEventListener('click', () => duplicateSession(i));
+        const delBtn = document.createElement('button');
+        delBtn.className = 'del-btn';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Delete this session';
+        delBtn.addEventListener('click', () => deleteSession(i));
+        rowActions.appendChild(dupBtn);
+        rowActions.appendChild(delBtn);
+        delTd.appendChild(rowActions);
+
+        tr.appendChild(dateTd);
+        tr.appendChild(nameTd);
+        tr.appendChild(typeTd);
+        tr.appendChild(siteTd);
+        tr.appendChild(rateTd);
+        tr.appendChild(durTd);
+        tr.appendChild(costTd);
+        tr.appendChild(savingsTd);
+        tr.appendChild(delTd);
+        logBody.appendChild(tr);
+      });
+    }
+
+    // Totals reflect whatever is currently visible under the active
+    // filters, so filtering down to e.g. one Group/Site shows totals for
+    // just that slice - falls back to all sessions when no filter is set.
+    const visibleSessions = visibleIndices.map(i => sessions[i]);
+    const totalLabelEls = document.querySelectorAll('.total-row .total-label');
+    const suffix = filterActive ? ' (filtered)' : '';
+    if(totalLabelEls[0]) totalLabelEls[0].textContent = '⏱️ Total time logged' + suffix;
+    if(totalLabelEls[1]) totalLabelEls[1].textContent = '💵 Total cost (USD)' + suffix;
+    if(totalLabelEls[2]) totalLabelEls[2].textContent = '💰 Total savings (USD)' + suffix;
+    if(totalLabelEls[3]) totalLabelEls[3].textContent = '📊 Overall % savings' + suffix;
+
+    const totalSec = visibleSessions.reduce((sum,s)=>sum+s.seconds,0);
+    totalValue.textContent = formatHoursMinutes(totalSec);
+    const totalCost = visibleSessions.reduce((sum,s)=>sum+calcCost(s),0);
+    totalCostValue.textContent = formatCurrency(totalCost);
+    const totalSavings = visibleSessions.reduce((sum,s)=>sum+calcSavingsUSD(s),0);
+    totalSavingsValue.textContent = formatCurrency(totalSavings);
+    const vendorEquivTotal = totalCost + totalSavings;
+    const overallPct = vendorEquivTotal ? (totalSavings / vendorEquivTotal) : 0;
+    overallSavingsPctValue.textContent = (overallPct * 100).toFixed(1) + '%';
+
+    updateBulkToolbar();
+    updateSelectAllState(visibleIndices);
+  }
+
+  function toCsvValue(v){
+    const s = String(v ?? '');
+    if(/[",\n]/.test(s)) return '"' + s.replace(/"/g,'""') + '"';
+    return s;
+  }
+
+  function buildCsv(){
+    const rows = [['Date','Task','Group','Site','Rate Type','Rate ($/hr)','Duration (H:MM:SS)','Duration (decimal hours)','Cost (USD)','Savings']];
+    sessions.forEach(s => {
+      const rate = getEffectiveRate(s);
+      rows.push([
+        s.date || '',
+        s.name || '',
+        s.type || '',
+        s.site || '',
+        s.rateType || '',
+        rate !== undefined ? rate.toFixed(2) : '',
+        formatHMS(s.seconds),
+        (s.seconds/3600).toFixed(2),
+        calcCost(s).toFixed(2),
+        formatPercent(calcSavingsPct(s))
+      ]);
+    });
+    const totalSec = sessions.reduce((sum,s)=>sum+s.seconds,0);
+    const totalCost = sessions.reduce((sum,s)=>sum+calcCost(s),0);
+    rows.push([]);
+    rows.push(['Total', '', '', '', '', '', formatHMS(totalSec), (totalSec/3600).toFixed(2), totalCost.toFixed(2), '']);
+    return rows.map(r => r.map(toCsvValue).join(',')).join('\r\n');
+  }
+
+  function triggerCsvDownload(csvContent, filename){
+    const blob = new Blob([csvContent], {type: 'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function downloadCsv(filename){
+    triggerCsvDownload(buildCsv(), filename);
+  }
+
+  function exportNow(){
+    const stamp = formatDate(new Date()).replace(/,/g,'').replace(/\s+/g,'_');
+    downloadCsv('task_time_log_' + stamp + '.csv');
+  }
+
+  const QUARTER_MONTH_RANGES = {1:'Apr-Jun', 2:'Jul-Sep', 3:'Oct-Dec', 4:'Jan-Mar'};
+
+  function quarterKeyForDate(d){
+    const month = d.getMonth(); // 0 = Jan ... 11 = Dec
+    const fiscalMonthIndex = (month - 3 + 12) % 12; // 0 = Apr ... 11 = Mar
+    const quarter = Math.floor(fiscalMonthIndex / 3) + 1;
+    // Fiscal year "starts" in April; Jan-Mar belongs to the fiscal year that began the previous April
+    const fiscalStartYear = (month >= 3) ? d.getFullYear() : d.getFullYear() - 1;
+    return fiscalStartYear + '-Q' + quarter;
+  }
+
+  function quarterLabel(key){
+    const [startYearStr, qPart] = key.split('-Q');
+    const startYear = Number(startYearStr);
+    // Q4 (Jan-Mar) falls in the calendar year after the fiscal year's start year
+    const calendarYear = (qPart === '4') ? startYear + 1 : startYear;
+    return 'Q' + qPart + ' FY' + startYear + ' (' + QUARTER_MONTH_RANGES[qPart] + ' ' + calendarYear + ')';
+  }
+
+  function buildQuarterlyCsv(){
+    const groups = {};
+    sessions.forEach(s => {
+      const d = new Date(s.date);
+      if(isNaN(d.getTime())) return; // skip sessions with an unparseable date
+      const key = quarterKeyForDate(d);
+      if(!groups[key]) groups[key] = [];
+      groups[key].push(s);
+    });
+
+    const sortedKeys = Object.keys(groups).sort((a, b) => {
+      const [ya, qa] = a.split('-Q').map(Number);
+      const [yb, qb] = b.split('-Q').map(Number);
+      return ya - yb || qa - qb;
+    });
+
+    const rows = [];
+    rows.push(['Quarterly Time & Cost Report']);
+    rows.push([]);
+
+    let grandSec = 0, grandCost = 0;
+
+    sortedKeys.forEach(key => {
+      rows.push([quarterLabel(key)]);
+      rows.push(['Date','Task','Group','Site','Rate Type','Rate ($/hr)','Duration (H:MM:SS)','Duration (decimal hours)','Cost (USD)','Savings']);
+
+      let qSec = 0, qCost = 0;
+      groups[key].forEach(s => {
+        const rate = getEffectiveRate(s);
+        const cost = calcCost(s);
+        qSec += s.seconds;
+        qCost += cost;
+        rows.push([
+          s.date || '',
+          s.name || '',
+          s.type || '',
+          s.site || '',
+          s.rateType || '',
+          rate !== undefined ? rate.toFixed(2) : '',
+          formatHMS(s.seconds),
+          (s.seconds/3600).toFixed(2),
+          cost.toFixed(2),
+          formatPercent(calcSavingsPct(s))
+        ]);
+      });
+
+      rows.push(['','','','','','','Quarter subtotal:', (qSec/3600).toFixed(2), qCost.toFixed(2), '']);
+      rows.push([]);
+
+      grandSec += qSec;
+      grandCost += qCost;
+    });
+
+    rows.push(['','','','','','','Grand total:', (grandSec/3600).toFixed(2), grandCost.toFixed(2), '']);
+    return rows.map(r => r.map(toCsvValue).join(',')).join('\r\n');
+  }
+
+  function exportQuarterlyReport(){
+    if(sessions.length === 0){
+      alert('No sessions logged yet to build a quarterly report.');
+      return;
+    }
+    const stamp = formatDate(new Date()).replace(/,/g,'').replace(/\s+/g,'_');
+    triggerCsvDownload(buildQuarterlyCsv(), 'quarterly_report_log_' + stamp + '.csv');
+  }
+
+  // =====================================================================
+  // Quarterly Excel (.xlsx) export with KPIs + pie charts
+  //
+  // Excel can't be built natively in a browser for free, so this loads
+  // two small open-source libraries (SheetJS for the workbook/sheets,
+  // JSZip to splice in chart images) only when this button is clicked.
+  // The pie charts are rendered as images (not live/editable Excel chart
+  // objects) - visually equivalent, but not something you can restyle
+  // inside Excel the way a native chart could be.
+  // =====================================================================
+
+  const VENDOR_REFERENCE_TABLE = [
+    ["Tecan", 478.00, 45.00, 82.00, "Rough approximation of Preclinical Services quote (mid-2024); use going forward."],
+    ["Hamilton", 312.50, 45.00, 82.00, "Updated with September 2024 quote."],
+    ["Revvity", 312.50, 45.00, 82.00, "Updated with Dec 2023 quote; list price is 452.38."],
+    ["Beckman Coulter", 500.00, 45.00, 82.00, ""],
+    ["Opentrons", 550.00, 45.00, 82.00, ""],
+    ["QIAgen", 428.00, 45.00, 82.00, ""],
+    ["JSAT", 200.00, 45.00, 82.00, "Example 3rd-party developmental company; good for evaluation comparisons."]
+  ];
+  // Which "Group" (Task Type) values count as billable. No signal for this
+  // exists in the tracked data - edit this set to match your billing policy.
+  const BILLABLE_GROUPS = new Set(["Single Cell Biology", "Preclinical Sciences"]);
+
+  function loadScriptOnce(src){
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-dyn-src="' + src + '"]');
+      if(existing){ resolve(); return; }
+      const s = document.createElement('script');
+      s.src = src;
+      s.setAttribute('data-dyn-src', src);
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('Failed to load ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ensureExcelLibsLoaded(){
+    if(typeof ExcelJS === 'undefined'){
+      await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
+    }
+  }
+
+  function computeGroupTotals(sessionList){
+    const totals = {};
+    sessionList.forEach(s => {
+      const g = s.type || "Unspecified";
+      if(!totals[g]) totals[g] = {hours:0, cost:0, savings:0};
+      totals[g].hours += s.seconds / 3600;
+      totals[g].cost += calcCost(s);
+      totals[g].savings += calcSavingsUSD(s);
+    });
+    return totals;
+  }
+
+  function groupSessionsByQuarter(){
+    const groups = {};
+    sessions.forEach(s => {
+      const d = new Date(s.date);
+      if(isNaN(d.getTime())) return;
+      const key = quarterKeyForDate(d);
+      if(!groups[key]) groups[key] = [];
+      groups[key].push(s);
+    });
+    return groups;
+  }
+
+  function sortedQuarterKeys(groups){
+    return Object.keys(groups).sort((a, b) => {
+      const [ya, qa] = a.split('-Q').map(Number);
+      const [yb, qb] = b.split('-Q').map(Number);
+      return ya - yb || qa - qb;
+    });
+  }
+
+  // ---- Pie chart rendering (canvas -> PNG) ----
+  const CHART_PALETTE = ["#2563eb","#0d9488","#f59e0b","#dc2626","#7c3aed","#059669","#db2777","#0891b2","#65a30d","#ea580c"];
+
+  function renderPieChartPng(title, items){
+    // items: [{label, value}], already filtered to value > 0
+    const legendRowHeight = 24;
+    const width = 760;
+    const height = Math.max(380, 70 + items.length * legendRowHeight + 30);
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = '#111827';
+    ctx.font = 'bold 18px Arial, sans-serif';
+    ctx.fillText(title, 20, 32);
+
+    const total = items.reduce((sum, it) => sum + it.value, 0) || 1;
+    const cx = 190, cy = height / 2 + 10, r = Math.min(150, height / 2 - 40);
+    let startAngle = -Math.PI / 2;
+    items.forEach((it, i) => {
+      const slice = (it.value / total) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, startAngle, startAngle + slice);
+      ctx.closePath();
+      ctx.fillStyle = CHART_PALETTE[i % CHART_PALETTE.length];
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      startAngle += slice;
+    });
+
+    // Legend - one row per item, vertically centered as a block to the
+    // right of the pie, with long labels truncated so nothing overlaps.
+    const legendX = 400;
+    const swatchSize = 14;
+    const labelX = legendX + swatchSize + 10;
+    const maxLabelWidth = width - labelX - 60;
+    const legendBlockHeight = items.length * legendRowHeight;
+    let ly = Math.max(50, height / 2 - legendBlockHeight / 2 + legendRowHeight / 2);
+
+    ctx.font = '14px Arial, sans-serif';
+    items.forEach((it, i) => {
+      ctx.fillStyle = CHART_PALETTE[i % CHART_PALETTE.length];
+      ctx.fillRect(legendX, ly - swatchSize / 2 - 1, swatchSize, swatchSize);
+
+      let label = it.label;
+      while(ctx.measureText(label).width > maxLabelWidth && label.length > 3){
+        label = label.slice(0, -1);
+      }
+      if(label !== it.label) label = label.slice(0, -1) + '…';
+
+      ctx.fillStyle = '#111827';
+      const pct = ((it.value / total) * 100).toFixed(1) + '%';
+      ctx.fillText(label, labelX, ly + 5);
+      ctx.fillStyle = '#6b7280';
+      ctx.textAlign = 'right';
+      ctx.fillText(pct, width - 20, ly + 5);
+      ctx.textAlign = 'left';
+      ly += legendRowHeight;
+    });
+
+    return canvas.toDataURL('image/png');
+  }
+
+  // ---- Sheet (AOA) builders - mirror the layout of csv_to_quarterly_excel.py ----
+
+  function buildKpiSummaryAOA(title, currentTotals, ytdTotals){
+    function totalsRow(totals){
+      const hours = Object.values(totals).reduce((s,v)=>s+v.hours,0);
+      const cost = Object.values(totals).reduce((s,v)=>s+v.cost,0);
+      const savings = Object.values(totals).reduce((s,v)=>s+v.savings,0);
+      const vendorEquiv = cost + savings;
+      const pct = vendorEquiv ? savings / vendorEquiv : 0;
+      return [Math.round(hours*100)/100, Math.round(cost*100)/100, Math.round(savings*100)/100, pct];
+    }
+    const aoa = [
+      [title],
+      [],
+      ["This Quarter"],
+      ["Total Hours","Total Cost (USD)","Total Savings (USD)","Overall Savings %"],
+      totalsRow(currentTotals),
+      [],
+      ["Year to Date"],
+      ["Total Hours","Total Cost (USD)","Total Savings (USD)","Overall Savings %"],
+      totalsRow(ytdTotals)
+    ];
+    const formats = [
+      {ref:'B5', fmt:'"$"#,##0.00'}, {ref:'C5', fmt:'"$"#,##0.00'}, {ref:'D5', fmt:'0.0%'},
+      {ref:'B9', fmt:'"$"#,##0.00'}, {ref:'C9', fmt:'"$"#,##0.00'}, {ref:'D9', fmt:'0.0%'}
+    ];
+    return {aoa, formats, headerRows: [4, 8]};
+  }
+
+  function buildTimeUsageAOA(totals){
+    const items = Object.entries(totals).filter(([,v]) => v.hours > 0).sort((a,b) => b[1].hours - a[1].hours);
+    const totalHours = items.reduce((s,[,v]) => s + v.hours, 0) || 1;
+    const aoa = [["Group","Hours Worked","% Allocation"]];
+    const formats = [];
+    items.forEach(([g,v], i) => {
+      const row = i + 2;
+      aoa.push([g, Math.round(v.hours*100)/100, v.hours/totalHours]);
+      formats.push({ref:'C'+row, fmt:'0.0%'});
+    });
+    const totalRow = items.length + 2;
+    aoa.push(["Total", Math.round(totalHours*100)/100, 1]);
+    formats.push({ref:'C'+totalRow, fmt:'0.0%'});
+    return {aoa, formats, chartItems: items.map(([g,v]) => ({label:g, value:Math.round(v.hours*100)/100})), lastDataRow: items.length + 1, headerRows: [1], freezeRow: 1};
+  }
+
+  function buildCostSavingsAOA(totals){
+    const aoa = [["Vendor Rate Reference Table (fixed - edit VENDOR_REFERENCE_TABLE in this page's source)"],
+      ["Vendor","Vendor Labor Rate $","JAX Subsidized Rate $","JAX Non-Subsidized Rate $","Note"]];
+    const formats = [];
+    VENDOR_REFERENCE_TABLE.forEach((v, i) => {
+      const row = i + 3;
+      aoa.push(v);
+      formats.push({ref:'B'+row, fmt:'"$"#,##0.00'}, {ref:'C'+row, fmt:'"$"#,##0.00'}, {ref:'D'+row, fmt:'"$"#,##0.00'});
+    });
+    const gapRow = VENDOR_REFERENCE_TABLE.length + 4;
+    aoa.push([]);
+    aoa.push(["Group Cost & Savings (from actual tracked time/rates)"]);
+    aoa.push(["Group","Hours Worked","Actual Cost (USD)","Savings vs. Vendor Rate (USD)","% Savings"]);
+
+    const items = Object.entries(totals).filter(([,v]) => v.hours > 0).sort((a,b) => b[1].cost - a[1].cost);
+    let totalHours = 0, totalCost = 0, totalSavings = 0;
+    items.forEach(([g,v], i) => {
+      const row = gapRow + 2 + i;
+      const vendorEquiv = v.cost + v.savings;
+      const pct = vendorEquiv ? v.savings / vendorEquiv : 0;
+      aoa.push([g, Math.round(v.hours*100)/100, Math.round(v.cost*100)/100, Math.round(v.savings*100)/100, pct]);
+      formats.push({ref:'C'+row, fmt:'"$"#,##0.00'}, {ref:'D'+row, fmt:'"$"#,##0.00'}, {ref:'E'+row, fmt:'0.0%'});
+      totalHours += v.hours; totalCost += v.cost; totalSavings += v.savings;
+    });
+    const totalRow = gapRow + 2 + items.length;
+    const vendorEquiv = totalCost + totalSavings;
+    const pct = vendorEquiv ? totalSavings / vendorEquiv : 0;
+    aoa.push(["Total", Math.round(totalHours*100)/100, Math.round(totalCost*100)/100, Math.round(totalSavings*100)/100, pct]);
+    formats.push({ref:'C'+totalRow, fmt:'"$"#,##0.00'}, {ref:'D'+totalRow, fmt:'"$"#,##0.00'}, {ref:'E'+totalRow, fmt:'0.0%'});
+    return {aoa, formats, headerRows: [2, gapRow + 1]};
+  }
+
+  function buildBillableAOA(totals){
+    const groupNames = Array.from(BILLABLE_GROUPS).sort().join(', ');
+    const aoa = [
+      ["Billable Groups: " + groupNames + " (edit BILLABLE_GROUPS in this page's source)"],
+      ["Group","Hours Worked","Cost (USD)","Savings (USD)"]
+    ];
+    const formats = [];
+    const items = Object.entries(totals)
+      .filter(([g,v]) => BILLABLE_GROUPS.has(g) && v.hours > 0)
+      .sort((a,b) => b[1].hours - a[1].hours);
+    let totalHours = 0, totalCost = 0, totalSavings = 0;
+    items.forEach(([g,v], i) => {
+      const row = i + 3;
+      aoa.push([g, Math.round(v.hours*100)/100, Math.round(v.cost*100)/100, Math.round(v.savings*100)/100]);
+      formats.push({ref:'C'+row, fmt:'"$"#,##0.00'}, {ref:'D'+row, fmt:'"$"#,##0.00'});
+      totalHours += v.hours; totalCost += v.cost; totalSavings += v.savings;
+    });
+    const totalRow = items.length + 3;
+    aoa.push(["Total", Math.round(totalHours*100)/100, Math.round(totalCost*100)/100, Math.round(totalSavings*100)/100]);
+    formats.push({ref:'C'+totalRow, fmt:'"$"#,##0.00'}, {ref:'D'+totalRow, fmt:'"$"#,##0.00'});
+    return {aoa, formats, chartItems: items.map(([g,v]) => ({label:g, value:Math.round(v.hours*100)/100})), lastDataRow: items.length + 2, headerRows: [2], freezeRow: 2};
+  }
+
+  // Builds one worksheet from an {aoa, formats, headerRows} bundle:
+  // writes the rows, applies number formats, bolds/colors/centers the
+  // header rows blue, and auto-sizes columns to fit their content.
+  const NAVY = 'FF1F4E78';
+  const LIGHT_BANNER = 'FFEFF3F8';
+  const ZEBRA = 'FFF7F9FC';
+  const BORDER_COLOR = 'FFD9DCE1';
+  const THIN_BORDER = {style:'thin', color:{argb: BORDER_COLOR}};
+  const FULL_BORDER = {top: THIN_BORDER, left: THIN_BORDER, right: THIN_BORDER, bottom: THIN_BORDER};
+
+  // Turns a plain AOA-filled worksheet into something that reads like an
+  // actual business report: a navy masthead title, light section-banner
+  // bars, solid navy/white column headers, bordered + zebra-striped data
+  // rows, bold totals with a top rule, and no default gridlines.
+  function populateWorksheet(ws, built){
+    built.aoa.forEach(row => {
+      ws.addRow(row.length ? row : [null]);
+    });
+
+    const numCols = built.aoa.reduce((m, r) => Math.max(m, r.length), 1);
+
+    (built.formats || []).forEach(({ref, fmt}) => {
+      ws.getCell(ref).numFmt = fmt;
+    });
+
+    const headerRowSet = new Set(built.headerRows || []);
+
+    built.aoa.forEach((rowData, idx) => {
+      const rowNum = idx + 1;
+      const row = ws.getRow(rowNum);
+      if(rowData.length === 0) return; // blank spacer row - leave as-is
+
+      const isBanner = rowData.length === 1 && typeof rowData[0] === 'string';
+      const isHeader = headerRowSet.has(rowNum);
+      const isTotal = rowData[0] === 'Total';
+
+      if(isBanner){
+        const isMasthead = (rowNum === 1);
+        ws.mergeCells(rowNum, 1, rowNum, numCols);
+        const cell = row.getCell(1);
+        cell.font = {bold:true, size: isMasthead ? 14 : 11, color:{argb: isMasthead ? 'FFFFFFFF' : NAVY}};
+        cell.alignment = {horizontal:'left', vertical:'middle', indent:1};
+        cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb: isMasthead ? NAVY : LIGHT_BANNER}};
+        row.height = isMasthead ? 28 : 20;
+        return;
+      }
+
+      if(isHeader){
+        row.height = 20;
+        row.eachCell({includeEmpty:false}, cell => {
+          cell.font = {bold:true, color:{argb:'FFFFFFFF'}};
+          cell.alignment = {horizontal:'center', vertical:'middle'};
+          cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb: NAVY}};
+          cell.border = FULL_BORDER;
+        });
+        return;
+      }
+
+      // Ordinary data row or a "Total" row
+      row.eachCell({includeEmpty:false}, cell => {
+        cell.border = FULL_BORDER;
+      });
+      if(isTotal){
+        row.eachCell({includeEmpty:false}, cell => {
+          cell.font = {bold:true};
+          cell.border = Object.assign({}, FULL_BORDER, {top:{style:'medium', color:{argb: NAVY}}});
+        });
+      } else if(rowData.length > 1 && rowNum % 2 === 0){
+        row.eachCell({includeEmpty:false}, cell => {
+          cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb: ZEBRA}};
+        });
+      }
+    });
+
+    const widths = [];
+    built.aoa.forEach(row => {
+      row.forEach((cell, colIdx) => {
+        let len;
+        if(cell === null || cell === undefined || cell === ''){
+          len = 0;
+        } else if(typeof cell === 'number'){
+          len = cell.toLocaleString(undefined, {maximumFractionDigits:2}).length + 4;
+        } else {
+          len = String(cell).length;
+        }
+        widths[colIdx] = Math.max(widths[colIdx] || 0, len);
+      });
+    });
+    widths.forEach((w, i) => {
+      ws.getColumn(i + 1).width = Math.min(Math.max(w + 2, 10), 90);
+    });
+
+    ws.views = built.freezeRow
+      ? [{state:'frozen', ySplit: built.freezeRow, showGridLines:false}]
+      : [{showGridLines:false}];
+  }
+
+  async function buildAndDownloadQuarterlyExcel(){
+    const quarterGroups = groupSessionsByQuarter();
+    const keys = sortedQuarterKeys(quarterGroups);
+    if(keys.length === 0){
+      alert('No sessions with a valid date logged yet to build a report.');
+      return;
+    }
+    const latestKey = keys[keys.length - 1];
+    const [latestFy, latestQ] = latestKey.split('-Q').map(Number);
+    const currentSessions = quarterGroups[latestKey];
+    let ytdSessions = [];
+    keys.forEach(key => {
+      const [fy, q] = key.split('-Q').map(Number);
+      if(fy === latestFy && q <= latestQ) ytdSessions = ytdSessions.concat(quarterGroups[key]);
+    });
+
+    const currentTotals = computeGroupTotals(currentSessions);
+    const ytdTotals = computeGroupTotals(ytdSessions);
+    const label = quarterLabel(latestKey);
+
+    const wb = new ExcelJS.Workbook();
+
+    const kpi = buildKpiSummaryAOA(label + ' - KPI Summary', currentTotals, ytdTotals);
+    const kpiWs = wb.addWorksheet('KPI Summary');
+    populateWorksheet(kpiWs, kpi);
+
+    const qTime = buildTimeUsageAOA(currentTotals);
+    const qTimeWs = wb.addWorksheet('Quarterly Time Usage');
+    populateWorksheet(qTimeWs, qTime);
+
+    const qCost = buildCostSavingsAOA(currentTotals);
+    const qCostWs = wb.addWorksheet('Quarterly Cost & Savings');
+    populateWorksheet(qCostWs, qCost);
+
+    const qBillable = buildBillableAOA(currentTotals);
+    const qBillableWs = wb.addWorksheet('Billable Hours Quarterly');
+    populateWorksheet(qBillableWs, qBillable);
+
+    const yTime = buildTimeUsageAOA(ytdTotals);
+    const yTimeWs = wb.addWorksheet('Year to Date Time Usage');
+    populateWorksheet(yTimeWs, yTime);
+
+    const yCost = buildCostSavingsAOA(ytdTotals);
+    const yCostWs = wb.addWorksheet('Year to Date Cost & Savings');
+    populateWorksheet(yCostWs, yCost);
+
+    const yBillable = buildBillableAOA(ytdTotals);
+    const yBillableWs = wb.addWorksheet('Year to Date Billable Hours');
+    populateWorksheet(yBillableWs, yBillable);
+
+    // Chart images (native ExcelJS image embedding - anchored just to the
+    // right of each sheet's data table).
+    function embedChart(ws, chartItems, title, anchorCol){
+      if(!chartItems.length) return;
+      const dataUrl = renderPieChartPng(title, chartItems);
+      const imageId = wb.addImage({base64: dataUrl, extension: 'png'});
+      ws.addImage(imageId, {
+        tl: {col: anchorCol, row: 1},
+        ext: {width: 480, height: 280}
+      });
+    }
+    embedChart(qTimeWs, qTime.chartItems, label + ' - Time Usage', 3);
+    embedChart(qBillableWs, qBillable.chartItems, 'Billable Hours - ' + label, 4);
+    embedChart(yTimeWs, yTime.chartItems, 'YTD FY' + latestFy + ' Time Usage', 3);
+    embedChart(yBillableWs, yBillable.chartItems, 'YTD FY' + latestFy + ' Billable Hours', 4);
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const finalBlob = new Blob([buffer], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const stamp = formatDate(new Date()).replace(/,/g,'').replace(/\s+/g,'_');
+    const url = URL.createObjectURL(finalBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'quarterly_report_log_' + stamp + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  async function exportQuarterlyExcel(){
+    if(sessions.length === 0){
+      alert('No sessions logged yet to build a quarterly report.');
+      return;
+    }
+    const btn = document.getElementById('quarterlyExcelBtn');
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Building Excel report…';
+    try{
+      await ensureExcelLibsLoaded();
+      await buildAndDownloadQuarterlyExcel();
+    }catch(err){
+      alert('Could not build the Excel report (needs an internet connection the first time). ' + err.message);
+    }finally{
+      btn.disabled = false;
+      btn.textContent = originalText;
+    }
+  }
+
+  const LAST_AUTOEXPORT_KEY = 'taskTimeTracker.lastAutoExportDate';
+
+  function checkAutoExport(){
+    const now = new Date();
+    const todayStr = now.toDateString();
+    if(now.getHours() >= 18){
+      const lastExport = localStorage.getItem(LAST_AUTOEXPORT_KEY);
+      if(lastExport !== todayStr && sessions.length > 0){
+        exportNow();
+        localStorage.setItem(LAST_AUTOEXPORT_KEY, todayStr);
+      }
+    }
+  }
+
+  setInterval(checkAutoExport, 60 * 1000);
+  checkAutoExport();
+
+  // ---- Auto-export on close ----
+  // Saves the in-progress session (if any) so it isn't lost, then triggers
+  // a CSV download as the tab/window closes or navigates away.
+  let hasExportedOnClose = false;
+
+  function saveRunningSessionIfAny(){
+    if(isRunning && elapsedSeconds > 0){
+      const newSession = {
+        name: currentTaskName,
+        type: currentTaskType,
+        site: currentSite,
+        rateType: currentRateType,
+        date: formatDate(new Date()),
+        seconds: elapsedSeconds
+      };
+      if(currentRateType === "Other"){
+        newSession.customRate = currentCustomRate;
+      }
+      sessions.push(newSession);
+      saveSessions();
+      clearActiveSessionSnapshot();
+    }
+  }
+
+  function exportOnClose(){
+    if(hasExportedOnClose) return; // avoid duplicate downloads if multiple events fire
+    saveRunningSessionIfAny();
+    if(sessions.length > 0){
+      hasExportedOnClose = true;
+      exportNow();
+    }
+  }
+
+  // 'pagehide' fires when the tab is closed, refreshed, or navigated away
+  // from (but not on a simple tab switch), so it's the most reliable signal
+  // for "the user is done with this page" across desktop and mobile browsers.
+  window.addEventListener('pagehide', exportOnClose);
+  // 'beforeunload' is a best-effort backup for browsers where 'pagehide'
+  // behaves differently; some browsers restrict downloads at this point,
+  // so this may silently no-op in those cases.
+  window.addEventListener('beforeunload', exportOnClose);
+
+  startBtn.addEventListener('click', startTimer);
+  pauseBtn.addEventListener('click', togglePause);
+  stopBtn.addEventListener('click', stopTimer);
+  document.getElementById('clearBtn').addEventListener('click', clearAllSessions);
+  document.getElementById('exportBtn').addEventListener('click', exportNow);
+  document.getElementById('quarterlyBtn').addEventListener('click', exportQuarterlyReport);
+  document.getElementById('quarterlyExcelBtn').addEventListener('click', exportQuarterlyExcel);
+
+  // ---- Filter bar ----
+  ['filterSearch','filterGroup','filterSite','filterFrom','filterTo'].forEach(id => {
+    document.getElementById(id).addEventListener('input', renderLog);
+  });
+  document.getElementById('filterClearBtn').addEventListener('click', () => {
+    document.getElementById('filterSearch').value = '';
+    document.getElementById('filterGroup').value = '';
+    document.getElementById('filterSite').value = '';
+    document.getElementById('filterFrom').value = '';
+    document.getElementById('filterTo').value = '';
+    renderLog();
+  });
+
+  // ---- Select-all checkbox (applies to visible/filtered rows only) ----
+  document.getElementById('selectAllCheck').addEventListener('change', (e) => {
+    const visibleIndices = getFilteredIndices();
+    if(e.target.checked){
+      visibleIndices.forEach(i => selectedIndices.add(i));
+    } else {
+      visibleIndices.forEach(i => selectedIndices.delete(i));
+    }
+    renderLog();
+  });
+
+  // ---- Bulk action toolbar ----
+  document.getElementById('bulkApplyGroupBtn').addEventListener('click', () => bulkSetGroup(document.getElementById('bulkGroupSelect').value));
+  document.getElementById('bulkApplySiteBtn').addEventListener('click', () => bulkSetSite(document.getElementById('bulkSiteSelect').value));
+  document.getElementById('bulkApplyRateBtn').addEventListener('click', () => bulkSetRate(document.getElementById('bulkRateSelect').value));
+  document.getElementById('bulkDuplicateBtn').addEventListener('click', bulkDuplicate);
+  document.getElementById('bulkDeleteBtn').addEventListener('click', bulkDelete);
+  document.getElementById('bulkClearSelectionBtn').addEventListener('click', () => { selectedIndices.clear(); renderLog(); });
+
+  // ---- Undo toast ----
+  document.getElementById('undoBtn').addEventListener('click', performUndo);
+
+  // ---- Backend sync settings modal ----
+  const backendModal = document.getElementById('backendModal');
+  const modalStatus = document.getElementById('modalStatus');
+
+  function setModalStatus(text, cls){
+    modalStatus.textContent = text || '';
+    modalStatus.classList.remove('ok','err');
+    if(cls) modalStatus.classList.add(cls);
+  }
+
+  function openBackendModal(){
+    const c = getBackendConfig();
+    document.getElementById('sbUrl').value = (c && c.url) || '';
+    document.getElementById('sbAnonKey').value = (c && c.anonKey) || '';
+    document.getElementById('sbSyncCode').value = (c && c.syncCode) || '';
+    document.getElementById('modalConnectedBadge').style.display = c ? 'inline-block' : 'none';
+    document.getElementById('sbDisconnectBtn').style.display = c ? 'block' : 'none';
+    document.getElementById('configTransferBox').style.display = 'none';
+    setModalStatus('', null);
+    backendModal.style.display = 'flex';
+  }
+
+  function closeBackendModal(){
+    backendModal.style.display = 'none';
+  }
+
+  function generateSyncCode(){
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    const code = 'tt-' + Array.from(bytes).map(b => b.toString(36)).join('').slice(0, 10);
+    document.getElementById('sbSyncCode').value = code;
+  }
+
+  async function connectBackend(){
+    const url = document.getElementById('sbUrl').value.trim();
+    const anonKey = document.getElementById('sbAnonKey').value.trim();
+    const syncCode = document.getElementById('sbSyncCode').value.trim();
+    if(!url || !anonKey || !syncCode){
+      setModalStatus('Please fill in the URL, anon key, and a sync code.', 'err');
+      return;
+    }
+    const connectBtn = document.getElementById('sbConnectBtn');
+    connectBtn.disabled = true;
+    setModalStatus('Connecting…', null);
+    const previousConfig = getBackendConfig();
+    saveBackendConfig({url, anonKey, syncCode});
+    try{
+      const remoteSessions = await backendLoadSessions();
+      const localHasData = sessions.length > 0;
+      const remoteHasData = remoteSessions.length > 0;
+
+      if(remoteHasData && localHasData){
+        const useRemote = confirm(
+          'Your backend already has ' + remoteSessions.length + ' session(s) saved under this code.\n\n' +
+          'Click OK to load THAT data onto this device (recommended if you\'re joining a device you already set up).\n' +
+          'Click Cancel to instead overwrite the backend with this device\'s current ' + sessions.length + ' session(s).'
+        );
+        if(useRemote){
+          sessions = remoteSessions;
+        }
+        selectedIndices.clear();
+        await saveSessions(); // writes the chosen version back so both sides match
+        renderLog();
+      } else if(remoteHasData && !localHasData){
+        sessions = remoteSessions;
+        renderLog();
+      } else if(!remoteHasData && localHasData){
+        await saveSessions(); // push this device's existing local sessions up
+      }
+      setModalStatus('✅ Connected! Your log now syncs through this backend.', 'ok');
+      document.getElementById('modalConnectedBadge').style.display = 'inline-block';
+      document.getElementById('sbDisconnectBtn').style.display = 'block';
+    }catch(e){
+      saveBackendConfig(previousConfig); // roll back on failure
+      setModalStatus('Could not connect: ' + e.message + '. Check the URL/key and that the SQL setup ran.', 'err');
+    }finally{
+      connectBtn.disabled = false;
+    }
+  }
+
+  function disconnectBackend(){
+    if(!confirm('Disconnect this device from the backend? Your data stays in the backend and in this device\'s local cache - nothing is deleted.')) return;
+    clearBackendConfig();
+    setSyncStatus(null, hasCloudStorage() ? 'Synced across devices (within this chat)' : 'Saved in this browser only');
+    document.getElementById('modalConnectedBadge').style.display = 'none';
+    document.getElementById('sbDisconnectBtn').style.display = 'none';
+    setModalStatus('Disconnected. Still using your local/artifact storage.', 'ok');
+  }
+
+  document.getElementById('syncSettingsLink').addEventListener('click', openBackendModal);
+  document.getElementById('sbCloseModalBtn').addEventListener('click', closeBackendModal);
+  document.getElementById('sbGenerateCodeBtn').addEventListener('click', generateSyncCode);
+  document.getElementById('sbConnectBtn').addEventListener('click', connectBackend);
+  document.getElementById('sbDisconnectBtn').addEventListener('click', disconnectBackend);
+
+  // ---- Export/import config as a copy-paste string ----
+  // Bundles URL + anon key + sync code into one base64 string so setting
+  // up a second device is paste-one-string instead of retyping three
+  // separate values. The string still contains the same sensitive info
+  // as the fields themselves, so it's called out as password-like, not
+  // hidden or obfuscated beyond plain base64 (which is not encryption).
+  function showConfigTransfer(){
+    document.getElementById('configTransferBox').style.display = 'block';
+  }
+
+  function exportConfig(){
+    const url = document.getElementById('sbUrl').value.trim();
+    const anonKey = document.getElementById('sbAnonKey').value.trim();
+    const syncCode = document.getElementById('sbSyncCode').value.trim();
+    if(!url || !anonKey || !syncCode){
+      setModalStatus('Fill in the URL, anon key, and sync code first, then export.', 'err');
+      return;
+    }
+    const encoded = btoa(JSON.stringify({url, anonKey, syncCode}));
+    showConfigTransfer();
+    const box = document.getElementById('configTransferText');
+    box.value = encoded;
+    box.select();
+    setModalStatus('Config generated below - copy it and paste it into this same panel on your other device.', 'ok');
+  }
+
+  function importConfigPrompt(){
+    showConfigTransfer();
+    const box = document.getElementById('configTransferText');
+    box.value = '';
+    box.focus();
+    setModalStatus('Paste your exported config string below, then click "Load into fields below".', null);
+  }
+
+  function copyConfigTransfer(){
+    const text = document.getElementById('configTransferText').value;
+    if(!text){ setModalStatus('Nothing to copy yet - click "Export config" first.', 'err'); return; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text)
+        .then(() => setModalStatus('Copied to clipboard!', 'ok'))
+        .catch(() => setModalStatus('Could not copy automatically - select the text above and copy manually.', 'err'));
+    } else {
+      document.getElementById('configTransferText').select();
+      setModalStatus('Text selected - copy it manually (Ctrl/Cmd+C).', null);
+    }
+  }
+
+  function loadConfigTransfer(){
+    const text = document.getElementById('configTransferText').value.trim();
+    if(!text){ setModalStatus('Paste a config string first.', 'err'); return; }
+    try{
+      const cfg = JSON.parse(atob(text));
+      if(!cfg.url || !cfg.anonKey || !cfg.syncCode) throw new Error('missing fields');
+      document.getElementById('sbUrl').value = cfg.url;
+      document.getElementById('sbAnonKey').value = cfg.anonKey;
+      document.getElementById('sbSyncCode').value = cfg.syncCode;
+      setModalStatus('Loaded! Review the fields below, then click "Save & connect".', 'ok');
+    }catch(e){
+      setModalStatus("That doesn't look like a valid config string.", 'err');
+    }
+  }
+
+  document.getElementById('configExportBtn').addEventListener('click', exportConfig);
+  document.getElementById('configImportBtn').addEventListener('click', importConfigPrompt);
+  document.getElementById('configCopyBtn').addEventListener('click', copyConfigTransfer);
+  document.getElementById('configLoadBtn').addEventListener('click', loadConfigTransfer);
+
+  taskNameInput.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter' && !startBtn.disabled) startTimer();
+  });
+
+  async function init(){
+    startBtn.disabled = true;
+    sessions = await loadSessionsAsync();
+    startBtn.disabled = false;
+    populateFilterDropdowns();
+    populateBulkDropdowns();
+    renderLog();
+    checkForRecoverableSession();
+  }
+  init();
+</script>
+</body>
+</html>
